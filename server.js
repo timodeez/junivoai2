@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import Retell from 'retell-sdk';
+import { guardWebCall, isAllowedOrigin } from './lib/webCallGuard.js';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 
@@ -9,7 +10,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 const app = express();
-app.use(cors());
+app.set('trust proxy', true);
+app.use(cors({ origin: (origin, cb) => cb(null, !origin || isAllowedOrigin(origin)) }));
 app.use(express.json());
 
 if (!process.env.SECRET_API_KEY_RETELL) {
@@ -20,20 +22,11 @@ if (!process.env.SECRET_API_KEY_RETELL) {
 
 const retellClient = new Retell({ apiKey: process.env.SECRET_API_KEY_RETELL });
 
-const ALLOWED_AGENTS = [
-  'agent_b102f121a6b37b2e6a4b4a1f79',
-  'agent_05f11e21300b9eed83d7b4a89e',
-];
-
 app.post('/api/create-web-call', async (req, res) => {
-  const { agent_id } = req.body;
-
-  if (!agent_id) {
-    return res.status(400).json({ error: 'agent_id is required' });
-  }
-
-  if (ALLOWED_AGENTS.length > 0 && !ALLOWED_AGENTS.includes(agent_id)) {
-    return res.status(403).json({ error: 'Agent not allowed' });
+  const { agent_id, turnstile_token } = req.body || {};
+  const verdict = await guardWebCall({ agentId: agent_id, origin: req.get('origin'), ip: req.ip, turnstileToken: turnstile_token });
+  if (!verdict.ok) {
+    return res.status(verdict.status).json({ error: verdict.error });
   }
 
   try {
@@ -46,7 +39,7 @@ app.post('/api/create-web-call', async (req, res) => {
 });
 
 app.use(express.static(join(__dirname, 'dist')));
-app.get('*', (_req, res) => {
+app.get('/{*splat}', (_req, res) => {
   res.sendFile(join(__dirname, 'dist', 'index.html'));
 });
 
