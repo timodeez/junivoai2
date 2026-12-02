@@ -1,9 +1,5 @@
 import Retell from 'retell-sdk';
-
-const ALLOWED_AGENTS = [
-  'agent_b102f121a6b37b2e6a4b4a1f79',
-  'agent_05f11e21300b9eed83d7b4a89e',
-];
+import { guardWebCall, clientIp } from '../lib/webCallGuard.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -16,14 +12,11 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'Server configuration error' });
   }
 
-  const { agent_id } = req.body;
-
-  if (!agent_id) {
-    return res.status(400).json({ error: 'agent_id is required' });
-  }
-
-  if (!ALLOWED_AGENTS.includes(agent_id)) {
-    return res.status(403).json({ error: 'Agent not allowed' });
+  const { agent_id, turnstile_token } = req.body || {};
+  const ip = clientIp(req.headers);
+  const verdict = await guardWebCall({ agentId: agent_id, origin: req.headers.origin, ip, turnstileToken: turnstile_token });
+  if (!verdict.ok) {
+    return res.status(verdict.status).json({ error: verdict.error });
   }
 
   try {

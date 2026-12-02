@@ -54,7 +54,7 @@ const translations = {
         lead: "Your 24/7 front desk that never calls in sick. Answers every call with a custom voice trained on your med spa — books consultations, handles treatment questions, and never puts a prospect on hold.",
         cards: [
           { title: "Every Call Answered", desc: "No more voicemail. No more missed consultations. Your AI receptionist picks up instantly — nights, weekends, and holidays." },
-          { title: "Books to Your Calendar", desc: "Qualifies callers by treatment interest, checks availability, and books consultations directly to your calendar in real time." },
+          { title: "Gets Callers Booked", desc: "Qualifies callers by treatment interest and sends your online booking link — or books into your calendar once your scheduling system is connected." },
           { title: "20+ Languages", desc: "Serves every patient demographic fluently. Detects language automatically and switches mid-conversation without missing a beat." }
         ],
         sectionTitle: "Sounds Human. Thinks Like Your Best Employee.",
@@ -124,7 +124,7 @@ const translations = {
           "Engages visitors proactively based on page behavior",
           "Answers treatment questions with trained expertise",
           "Captures name, email, phone & treatment interest",
-          "Books consultations directly to your calendar",
+          "Sends your booking link or books into a connected calendar",
           "Syncs all context with your voice & sales agents"
         ],
         previewTitle: "Website Chat Preview",
@@ -184,7 +184,7 @@ const translations = {
                 painPoint: "Your front desk closes at 5 PM. Your patients don't. When callers hit voicemail, 62% won't leave a message — they'll book with whoever answers next.",
                 points: [
                     "HIPAA-compliant call handling & data storage",
-                    "Books consultations & appointments to your calendar",
+                    "Booking links, plus calendar booking when your scheduler is connected",
                     "Answers treatment questions (pricing, prep, recovery)",
                     "Pre-op & post-op instruction delivery",
                     "After-hours emergency triage & smart escalation",
@@ -296,7 +296,7 @@ const translations = {
           features: [
             "Custom voice tailored to your brand",
             "Trained on your services, pricing & FAQs",
-            "Books directly to your calendar",
+            "Booking link or connected-calendar booking",
             "Seamless handoff to live staff when needed"
           ]
         },
@@ -442,7 +442,7 @@ const translations = {
         lead: "병가 없는 24/7 프론트 데스크. 메디스파에 맞춰 학습된 커스텀 음성으로 모든 전화를 응대하고, 상담 예약과 시술 질문 응답까지 — 잠재 고객을 절대 대기시키지 않습니다.",
         cards: [
           { title: "모든 전화 즉시 응답", desc: "이제 음성사서함은 끝. 놓친 상담도 끝. AI 리셉셔니스트가 야간, 주말, 공휴일에도 즉시 응답합니다." },
-          { title: "캘린더에 바로 예약", desc: "관심 시술을 확인하고, 가능한 시간을 조회한 뒤, 실시간으로 캘린더에 상담 일정을 직접 예약합니다." },
+          { title: "예약까지 연결", desc: "관심 시술을 확인하고 온라인 예약 링크를 보내 드려요. 예약 시스템이 연동되어 있으면 캘린더에 바로 예약합니다." },
           { title: "20개+ 언어 지원", desc: "모든 고객층을 자연스럽게 응대합니다. 언어를 자동 감지해 대화 중에도 끊김 없이 전환합니다." }
         ],
         sectionTitle: "사람처럼 말하고, 최고의 직원처럼 생각합니다.",
@@ -512,7 +512,7 @@ const translations = {
           "페이지 행동에 따라 선제적으로 대화 시작",
           "학습된 전문 지식으로 시술 질문 응답",
           "이름, 이메일, 전화번호 및 관심 시술 수집",
-          "캘린더로 상담 예약을 직접 연결",
+          "예약 링크 안내 또는 연동된 캘린더로 예약",
           "음성/세일즈 에이전트와 모든 컨텍스트 동기화"
         ],
         previewTitle: "웹사이트 채팅 미리보기",
@@ -572,7 +572,7 @@ const translations = {
                 painPoint: "프론트 데스크는 오후 5시에 문을 닫습니다. 환자는 그렇지 않습니다. 발신자가 음성 사서함에 도달하면 62%는 메시지를 남기지 않고 다음에 응답하는 곳에 예약합니다.",
                 points: [
                     "HIPAA 준수 통화 처리 및 데이터 저장",
-                    "캘린더에 상담 및 예약 직접 등록",
+                    "예약 링크 안내, 예약 시스템 연동 시 캘린더 예약",
                     "시술 관련 질문 답변 (가격, 준비, 회복)",
                     "시술 전후 안내 전달",
                     "업무 외 시간 응급 분류 및 스마트 에스컬레이션",
@@ -688,7 +688,7 @@ const translations = {
           features: [
             "브랜드에 맞춘 커스텀 음성",
             "서비스, 가격, FAQ 기반 학습",
-            "캘린더에 직접 예약",
+            "예약 링크 또는 연동 캘린더 예약",
             "필요 시 실시간 직원 연결"
           ]
         },
@@ -1014,6 +1014,44 @@ const AGENTS = [
   { id: 'agent_05f11e21300b9eed83d7b4a89e', name: 'KR', label: '🇰🇷 한국어' },
 ];
 
+// Optional Cloudflare Turnstile bot check for the paid demo call.
+// Active only when VITE_TURNSTILE_SITE_KEY is set at build time.
+const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY;
+let turnstileScript = null;
+
+const loadTurnstile = () => {
+  if (window.turnstile) return Promise.resolve(window.turnstile);
+  if (!turnstileScript) {
+    turnstileScript = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      s.async = true;
+      s.onload = () => resolve(window.turnstile);
+      s.onerror = () => { turnstileScript = null; reject(new Error('Turnstile failed to load')); };
+      document.head.appendChild(s);
+    });
+  }
+  return turnstileScript;
+};
+
+const getTurnstileToken = async () => {
+  if (!TURNSTILE_SITE_KEY) return undefined;
+  const turnstile = await loadTurnstile();
+  return new Promise((resolve, reject) => {
+    const el = document.createElement('div');
+    el.style.cssText = 'position:fixed;bottom:16px;right:16px;z-index:9999';
+    document.body.appendChild(el);
+    const done = (fn, v) => { try { turnstile.remove(id); } catch { /* already removed */ } el.remove(); fn(v); };
+    const id = turnstile.render(el, {
+      sitekey: TURNSTILE_SITE_KEY,
+      appearance: 'interaction-only',
+      callback: (token) => done(resolve, token),
+      'error-callback': () => done(reject, new Error('Verification failed')),
+      'timeout-callback': () => done(reject, new Error('Verification timed out')),
+    });
+  });
+};
+
 const useRetellCall = () => {
   const clientRef = useRef(null);
   const [callStatus, setCallStatus] = useState('idle');
@@ -1049,10 +1087,11 @@ const useRetellCall = () => {
     setAgentTalking(false);
 
     try {
+      const turnstileToken = await getTurnstileToken();
       const res = await fetch('/api/create-web-call', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ agent_id: agentId }),
+        body: JSON.stringify({ agent_id: agentId, turnstile_token: turnstileToken }),
       });
       if (!res.ok) {
         const errorBody = await res.json().catch(() => ({}));
