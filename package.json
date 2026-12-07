@@ -9,7 +9,9 @@
     "dev:all": "node server.js & vite",
     "build": "vite build",
     "preview": "vite preview",
-    "start": "npm run build && node server.js"
+    "start": "npm run build && node server.js",
+    "test": "node --test test/",
+    "retell:check": "node scripts/retell-graph-check.mjs"
   },
   "dependencies": {
     "cors": "^2.8.6",

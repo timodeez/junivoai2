@@ -1,0 +1,240 @@
+import { test, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { Readable } from 'node:stream';
+import { sign } from 'retell-sdk';
+import {
+  handleRetellWebhook,
+  extractAlertFields,
+  formatAlert,
+  shouldAlert,
+  cleanPhone,
+  _resetSeen,
+} from '../api/_lib/retellAlert.js';
+import handler from '../api/retell-webhook.js';
+
+const KEY = 'test_webhook_key';
+const AGENT = 'agent_test_skinpress';
+
+function env(extra = {}) {
+  return {
+    RETELL_WEBHOOK_API_KEY: KEY,
+    ALERT_ROUTES: JSON.stringify({
+      [AGENT]: { business: 'SkinPress', slack_webhook_url: 'https://hooks.slack.test/x', sms_to: ['+15555550100'] },
+    }),
+    TWILIO_ACCOUNT_SID: 'AC_test',
+    TWILIO_AUTH_TOKEN: 'tok',
+    TWILIO_FROM_NUMBER: '+15555550199',
+    ...extra,
+  };
+}
+
+function analyzedCall(data, overrides = {}) {
+  return {
+    event: 'call_analyzed',
+    call: {
+      call_id: 'call_123',
+      agent_id: AGENT,
+      from_number: '+15625550123',
+      transcript: 'Agent: hi\nUser: I am pregnant and on accutane, can I get botox?',
+      recording_url: 'https://example.test/rec.wav',
+      call_analysis: {
+        call_summary: 'Caller is pregnant and asked about botox while on accutane.',
+        custom_analysis_data: data,
+      },
+      ...overrides,
+    },
+  };
+}
+
+function fakeFetch(status = 200) {
+  const calls = [];
+  const impl = async (url, init) => {
+    calls.push({ url, init });
+    return { ok: status >= 200 && status < 300, status };
+  };
+  return { impl, calls };
+}
+
+async function run(payload, { envOverrides = {}, fetchStatus = 200, badSig = false } = {}) {
+  const rawBody = JSON.stringify(payload);
+  const signature = badSig ? await sign(rawBody, 'wrong_key') : await sign(rawBody, KEY);
+  const f = fakeFetch(fetchStatus);
+  const result = await handleRetellWebhook({ rawBody, signature, env: env(envOverrides), fetchImpl: f.impl });
+  return { ...result, fetchCalls: f.calls };
+}
+
+beforeEach(() => _resetSeen());
+
+test('rejects a bad or missing signature', async () => {
+  const r = await run(analyzedCall({ needs_staff_followup: true }), { badSig: true });
+  assert.equal(r.status, 401);
+  assert.equal(r.fetchCalls.length, 0);
+
+  const none = await handleRetellWebhook({ rawBody: '{}', signature: undefined, env: env(), fetchImpl: fakeFetch().impl });
+  assert.equal(none.status, 401);
+});
+
+test('fails closed when the webhook key is not configured', async () => {
+  const r = await run(analyzedCall({}), { envOverrides: { RETELL_WEBHOOK_API_KEY: '' } });
+  assert.equal(r.status, 500);
+});
+
+test('signature must match the raw body byte for byte', async () => {
+  const payload = analyzedCall({ needs_staff_followup: true });
+  const rawBody = JSON.stringify(payload);
+  const signature = await sign(rawBody, KEY);
+  const reformatted = JSON.stringify(payload, null, 2);
+  const r = await handleRetellWebhook({ rawBody: reformatted, signature, env: env(), fetchImpl: fakeFetch().impl });
+  assert.equal(r.status, 401);
+});
+
+test('ignores events other than call_analyzed', async () => {
+  const r = await run({ event: 'call_ended', call: { call_id: 'c1', agent_id: AGENT } });
+  assert.equal(r.status, 204);
+  assert.equal(r.fetchCalls.length, 0);
+});
+
+test('alerts Slack and SMS with allow-listed fields only, never transcript or summary', async () => {
+  const r = await run(
+    analyzedCall({
+      caller_name: 'Jane Kim',
+      callback_number: '(562) 555-0123',
+      language: 'ko',
+      intent: 'reschedule',
+      service: 'Botox',
+      preferred_times: 'Tuesday afternoon',
+      sms_sent: 'false',
+      needs_staff_followup: true,
+      urgency: 'high',
+      symptoms: 'pregnant, on accutane',
+    }),
+  );
+  assert.equal(r.status, 200);
+  assert.equal(r.body.alerted, true);
+  assert.equal(r.fetchCalls.length, 2);
+
+  const slack = r.fetchCalls.find((c) => c.url.includes('slack'));
+  const text = JSON.parse(slack.init.body).text;
+  assert.match(text, /SkinPress: URGENT callback needed/);
+  assert.match(text, /Name: Jane Kim/);
+  assert.match(text, /Callback: 5625550123/);
+  assert.match(text, /Service: Botox/);
+  assert.match(text, /Preferred time: Tuesday afternoon/);
+  assert.match(text, /Reason: Reschedule \| Language: Korean \| Booking link texted: no/);
+  assert.doesNotMatch(text, /pregnan|accutane|transcript|rec\.wav/i);
+
+  const sms = r.fetchCalls.find((c) => c.url.includes('twilio'));
+  assert.match(sms.url, /Accounts\/AC_test\/Messages\.json$/);
+  const form = new URLSearchParams(sms.init.body);
+  assert.equal(form.get('To'), '+15555550100');
+  assert.equal(form.get('From'), '+15555550199');
+  assert.equal(form.get('Body'), text);
+});
+
+test('no alert when the agent says no follow-up is needed', async () => {
+  const r = await run(analyzedCall({ needs_staff_followup: false, sms_sent: true }));
+  assert.equal(r.status, 200);
+  assert.equal(r.body.alerted, false);
+  assert.equal(r.fetchCalls.length, 0);
+});
+
+test('alerts when analysis is missing, using the caller id as the number', async () => {
+  const r = await run(analyzedCall({}));
+  assert.equal(r.body.alerted, true);
+  const text = JSON.parse(r.fetchCalls.find((c) => c.url.includes('slack')).init.body).text;
+  assert.match(text, /Callback: \+15625550123/);
+  assert.match(text, /No post-call analysis/);
+});
+
+test('ALERT_ON_ALL_CALLS alerts even when no follow-up is flagged', async () => {
+  const r = await run(analyzedCall({ needs_staff_followup: false }), { envOverrides: { ALERT_ON_ALL_CALLS: 'true' } });
+  assert.equal(r.body.alerted, true);
+});
+
+test('unknown agent without a default route is acknowledged, not alerted', async () => {
+  const r = await run(analyzedCall({ needs_staff_followup: true }, { agent_id: 'agent_other' }));
+  assert.equal(r.status, 200);
+  assert.equal(r.body.reason, 'no route');
+  assert.equal(r.fetchCalls.length, 0);
+});
+
+test('a default route catches agents without their own entry', async () => {
+  const r = await run(analyzedCall({ needs_staff_followup: true }, { agent_id: 'agent_other' }), {
+    envOverrides: { ALERT_ROUTES: JSON.stringify({ default: { slack_webhook_url: 'https://hooks.slack.test/d' } }) },
+  });
+  assert.equal(r.body.alerted, true);
+  assert.equal(r.fetchCalls[0].url, 'https://hooks.slack.test/d');
+});
+
+test('returns 502 when every channel fails, so Retell retries; then dedupes after success', async () => {
+  const payload = analyzedCall({ needs_staff_followup: true });
+  const failed = await run(payload, { fetchStatus: 500 });
+  assert.equal(failed.status, 502);
+
+  const ok = await run(payload);
+  assert.equal(ok.body.alerted, true);
+
+  const retry = await run(payload);
+  assert.equal(retry.body.duplicate, true);
+  assert.equal(retry.fetchCalls.length, 0);
+});
+
+test('free-text fields are trimmed and enum fields are constrained', () => {
+  const f = extractAlertFields({
+    call_id: 'c',
+    agent_id: 'a',
+    call_analysis: {
+      custom_analysis_data: {
+        caller_name: 'A\nvery\tlong name '.repeat(10),
+        intent: 'wants to discuss her medication history',
+        urgency: 'EXTREME',
+        language: 'Spanish',
+        callback_number: 'call me at home',
+      },
+    },
+  });
+  assert.ok(f.callerName.length <= 40);
+  assert.doesNotMatch(f.callerName, /[\n\t]/);
+  assert.equal(f.intent, 'other');
+  assert.equal(f.urgency, '');
+  assert.equal(f.language, 'Other');
+  assert.equal(f.callbackNumber, '');
+  assert.doesNotMatch(formatAlert(f), /medication/);
+});
+
+test('cleanPhone keeps digits and a leading plus only', () => {
+  assert.equal(cleanPhone('+1 (562) 555-0123'), '+15625550123');
+  assert.equal(cleanPhone('555'), '');
+  assert.equal(shouldAlert({ hasAnalysis: true, needsFollowup: null }), true);
+});
+
+function mockRes() {
+  return {
+    statusCode: 0,
+    headers: {},
+    payload: undefined,
+    setHeader(k, v) { this.headers[k] = v; },
+    status(c) { this.statusCode = c; return this; },
+    json(b) { this.payload = b; return this; },
+    end() { return this; },
+  };
+}
+
+test('HTTP handler reads the raw stream and rejects non-POST', async () => {
+  const getRes = mockRes();
+  await handler({ method: 'GET', headers: {} }, getRes);
+  assert.equal(getRes.statusCode, 405);
+
+  process.env.RETELL_WEBHOOK_API_KEY = KEY;
+  try {
+    const rawBody = JSON.stringify({ event: 'call_started', call: { call_id: 'x' } });
+    const req = Readable.from([Buffer.from(rawBody)]);
+    req.method = 'POST';
+    req.headers = { 'x-retell-signature': await sign(rawBody, KEY) };
+    const res = mockRes();
+    await handler(req, res);
+    assert.equal(res.statusCode, 204);
+  } finally {
+    delete process.env.RETELL_WEBHOOK_API_KEY;
+  }
+});
