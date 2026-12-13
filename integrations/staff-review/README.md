@@ -1,0 +1,5 @@
+# Staff review intake
+
+An isolated replacement for the email alert path on the local feature branch. Run node --test integrations/staff-review/review.test.mjs on Node 22.13+ with the project's locked dependencies. This branch registers no public route. Native alerts remain active.
+
+For an approved host, supply the raw signed body and x-retell-signature, a persistent inbox, RETELL_WEBHOOK_API_KEY, DESK_AGENTS (comma-separated exact IDs) and an independent random DESK_HASH_KEY. Limit request bodies before buffering. Use sqliteInbox with a persistent DatabaseSync database on a single host, or implement atomic insertOnce on managed storage. Do not deploy SQLite to ephemeral functions. Alert on non-2xx and reconcile against Retell history. A queued record signals manual review only. Verify callback permission and digits in Retell. No patient contact, email or SMS is sent. Do not connect unapproved hosting or enable both email paths.
