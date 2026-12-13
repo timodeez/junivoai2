@@ -269,7 +269,7 @@ const en = {
           { title: "Picks up in their language", desc: "Every call starts with your recording notice. Callers press 2 for a Korean-speaking receptionist." },
           { title: "Answers from your FAQ", desc: "Hours, parking, published prices, prep and policies, taken from your website and an FAQ you approve. If it doesn't know, it says so." },
           { title: "Texts your booking link", desc: "With the caller's OK, it texts the link to your online booking page, so they choose a time in the system you already use." },
-          { title: "Hands off the rest", desc: "Reschedules, cancellations, complaints and anything unclear become a callback request. Your desk gets the name, number, service and preferred time." }
+          { title: "Hands off the rest", desc: "Callers can request a return call. The receptionist checks their number and flags the call for staff review." }
         ]
       },
       features: {
@@ -314,7 +314,7 @@ const en = {
           { q: "What if a caller wants a real person?", a: "It takes a callback request and alerts your front desk right away. During open hours it can also transfer the call to your desk." },
           { q: "Will it give medical advice?", a: "No. It answers general questions from information you approve and sends clinical questions to your providers." },
           { q: "Are calls recorded?", a: "Yes. Every call starts with a recording notice, and you can review each call afterwards." },
-          { q: "How long does setup take?", placeholder: "Owner to fill in: typical setup time and what the medspa needs to provide." },
+          { q: "How long does setup take?", a: "Start with your hours, service list, booking link and staff contact. Timing depends on phone routing tests and any required messaging approval." },
           { q: "What does it cost?", a: "See the monthly plans on our pricing page.", link: "pricing" }
         ]
       },

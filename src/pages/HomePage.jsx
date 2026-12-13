@@ -64,12 +64,9 @@ const HomePage = ({ t, setPage }) => {
             <Eyebrow className="mb-3">{h.example.eyebrow}</Eyebrow>
             <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl break-keep">{h.example.title}</h2>
             <p className="mt-4 text-slate-600 leading-relaxed break-keep">{h.example.body}</p>
-            <CheckList items={h.example.points} className="mt-6" />
           </div>
-          <div className="flex flex-col gap-4">
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">{h.example.resultsTitle}</p>
-            <Placeholder>{h.example.resultsPlaceholder}</Placeholder>
-            <Placeholder>{h.example.quotePlaceholder}</Placeholder>
+          <div className="rounded-2xl bg-slate-50 p-6 self-center">
+            <CheckList items={h.example.points} />
           </div>
         </div>
       </Section>
