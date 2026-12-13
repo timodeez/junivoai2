@@ -1,6 +1,5 @@
 export const CALENDAR_URL = 'https://cal.com/junivoai/30min';
 
-export const LOGIN_URL = 'https://dashboard.junivoai.com/login';
 
 // Owner: swap in a general contact inbox if there is one.
 export const CONTACT_EMAIL = 'privacy@junivoai.com';

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { MessageSquare, Zap, BarChart3, Globe, X, Menu, ChevronDown } from 'lucide-react';
-import { CALENDAR_URL, LOGIN_URL } from '../config.js';
+import { CALENDAR_URL } from '../config.js';
 
 export const Logo = ({ dark = false }) => (
   <span className="flex items-center gap-2">
@@ -110,9 +110,7 @@ const Navbar = ({ lang, setLang, t, currentPage, setCurrentPage }) => {
           >
             <Globe className="h-3 w-3" aria-hidden="true" /> {lang === 'en' ? 'KR' : 'EN'}
           </button>
-          <a href={LOGIN_URL} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-slate-500 hover:text-slate-900">
-            {t.nav.login}
-          </a>
+
           <a href={CALENDAR_URL} target="_blank" rel="noopener noreferrer" className="rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800">
             {t.nav.bookDemo}
           </a>
@@ -146,9 +144,7 @@ const Navbar = ({ lang, setLang, t, currentPage, setCurrentPage }) => {
                 {label}
               </button>
             ))}
-            <a href={LOGIN_URL} target="_blank" rel="noopener noreferrer" className="py-3.5 font-medium text-slate-600">
-              {t.nav.login}
-            </a>
+
           </div>
           <a href={CALENDAR_URL} target="_blank" rel="noopener noreferrer" className="mt-3 block rounded-full bg-slate-900 py-3 text-center font-semibold text-white">
             {t.nav.bookDemo}
