@@ -59,12 +59,29 @@ export function cleanPhone(value) {
   return digits.replace(/\D/g, '').length >= 7 ? digits : '';
 }
 
+/** A `{{variable}}` Retell didn't fill in counts as empty, not as a value. */
+function isUnfilledTemplate(value) {
+  return typeof value === 'string' && /^\s*\{\{[^}]*\}\}\s*$/.test(value);
+}
+
+/** Keep only ANALYSIS_FIELDS from an object, dropping empty and unfilled values. */
+export function pickAnalysisFields(obj) {
+  const out = {};
+  if (!obj || typeof obj !== 'object') return out;
+  for (const key of ANALYSIS_FIELDS) {
+    const v = obj[key];
+    if (v === null || v === undefined || v === '' || isUnfilledTemplate(v)) continue;
+    out[key] = v;
+  }
+  return out;
+}
+
 /**
  * Reduce a Retell `call` object to the alert fields. Anything not listed in
- * ANALYSIS_FIELDS is ignored, whatever the agent puts there.
+ * ANALYSIS_FIELDS is ignored, whatever the agent puts there. `data` defaults
+ * to the call's post-call analysis; a post-call function may pass its own.
  */
-export function extractAlertFields(call = {}) {
-  const data = call.call_analysis?.custom_analysis_data || {};
+export function extractAlertFields(call = {}, data = pickAnalysisFields(call.call_analysis?.custom_analysis_data)) {
   const lang = clean(data.language, 20).toLowerCase();
   return {
     callId: clean(call.call_id, 80),
@@ -126,7 +143,8 @@ export function formatAlert(fields, businessName = '') {
 
 /**
  * ALERT_ROUTES is JSON keyed by agent_id, with an optional "default" entry:
- * {"agent_abc": {"business": "SkinPress", "slack_webhook_url": "https://hooks.slack.com/...", "sms_to": ["+15555550100"]}}
+ * {"agent_abc": {"business": "SkinPress", "email_to": ["desk@example.com"], "slack_webhook_url": "https://hooks.slack.com/...", "sms_to": ["+15555550100"]}}
+ * Every channel is optional. email_to needs RESEND_API_KEY and ALERT_EMAIL_FROM.
  */
 export function parseRoutes(raw) {
   if (!raw) return {};
@@ -180,12 +198,42 @@ async function sendSms(fetchImpl, env, to, text) {
   if (!res.ok) throw new Error(`Twilio returned ${res.status}`);
 }
 
+const EMAIL_RE = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/;
+
+function asList(value) {
+  return Array.isArray(value) ? value : value ? [value] : [];
+}
+
+/**
+ * Email through Resend's HTTP API (https://resend.com/docs/api-reference/emails/send-email).
+ * One message goes to every address on the route. The idempotency key makes
+ * Resend drop a resend of the same call's alert, even across instances.
+ */
+async function sendEmail(fetchImpl, env, to, text, idempotencyKey) {
+  const key = env.RESEND_API_KEY;
+  const from = env.ALERT_EMAIL_FROM;
+  if (!key || !from) throw new Error('Email is not configured');
+  const headers = { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' };
+  if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
+  const res = await fetchWithTimeout(fetchImpl, 'https://api.resend.com/emails', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ from, to, subject: text.split('\n')[0], text }),
+  });
+  if (!res.ok) throw new Error(`Resend returned ${res.status}`);
+}
+
 /** Send to every channel the route names. Returns { sent, failed } counts. */
-export async function sendAlert(route, text, { env = process.env, fetchImpl = globalThis.fetch } = {}) {
+export async function sendAlert(route, text, { env = process.env, fetchImpl = globalThis.fetch, callId = '' } = {}) {
   const jobs = [];
   if (route.slack_webhook_url) jobs.push(() => sendSlack(fetchImpl, route.slack_webhook_url, text));
-  const smsTo = Array.isArray(route.sms_to) ? route.sms_to : route.sms_to ? [route.sms_to] : [];
-  for (const to of smsTo) jobs.push(() => sendSms(fetchImpl, env, to, text));
+  for (const to of asList(route.sms_to)) jobs.push(() => sendSms(fetchImpl, env, to, text));
+  const emailTo = asList(route.email_to).map((e) => String(e).trim()).filter((e) => EMAIL_RE.test(e));
+  if (asList(route.email_to).length !== emailTo.length) console.error('ALERT_ROUTES has an invalid email_to address');
+  if (emailTo.length) {
+    const idem = callId ? `retell-alert-${callId}` : '';
+    jobs.push(() => sendEmail(fetchImpl, env, emailTo, text, idem));
+  }
   const results = await Promise.allSettled(jobs.map((job) => job()));
   const failed = results.filter((r) => r.status === 'rejected');
   for (const f of failed) console.error('Alert channel failed:', f.reason?.message);
@@ -224,6 +272,37 @@ export function _resetSeen() {
 }
 
 /**
+ * Retell reaches this route three ways; all are signed the same way:
+ * - Agent webhook: `{ event, call }`. Only `call_analyzed` carries the analysis.
+ * - Workflow post-call custom function: `{ name, call, args }` (no `event`).
+ *   It runs after Post Call Extraction; analysis is read from
+ *   `call.call_analysis` and, where missing, from `args`.
+ * - The same function with "Payload: args only": the fields at the top level.
+ */
+export function parsePayload(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return { invalid: true };
+  if (typeof payload.event === 'string') {
+    if (payload.event !== 'call_analyzed') return { ignore: true };
+    const call = payload.call && typeof payload.call === 'object' ? payload.call : {};
+    return { call, data: pickAnalysisFields(call.call_analysis?.custom_analysis_data) };
+  }
+  if (payload.call && typeof payload.call === 'object') {
+    const call = payload.call;
+    const data = {
+      ...pickAnalysisFields(payload.args),
+      ...pickAnalysisFields(call.call_analysis?.custom_analysis_data),
+    };
+    return { call, data };
+  }
+  const filled = (v) => (isUnfilledTemplate(v) ? undefined : v);
+  const data = pickAnalysisFields(payload);
+  const callId = filled(payload.call_id);
+  if (Object.keys(data).length === 0 && !callId) return { invalid: true };
+  const call = { call_id: callId, agent_id: filled(payload.agent_id), from_number: filled(payload.from_number) };
+  return { call, data };
+}
+
+/**
  * Framework-neutral handler: give it the raw body, the signature header and
  * the environment; it returns { status, body } for the caller to send.
  */
@@ -244,10 +323,12 @@ export async function handleRetellWebhook({ rawBody, signature, env = process.en
     return { status: 400, body: { error: 'Invalid JSON' } };
   }
 
+  const parsed = parsePayload(payload);
   // call_started / call_ended / others: acknowledge and do nothing.
-  if (payload?.event !== 'call_analyzed') return { status: 204, body: null };
+  if (parsed.ignore) return { status: 204, body: null };
+  if (parsed.invalid) return { status: 400, body: { error: 'Unrecognized payload' } };
 
-  const fields = extractAlertFields(payload.call);
+  const fields = extractAlertFields(parsed.call, parsed.data);
   const alertOnAll = toBool(env.ALERT_ON_ALL_CALLS) === true;
   if (!shouldAlert(fields, { alertOnAll })) return { status: 200, body: { alerted: false } };
   if (seenRecently(fields.callId)) return { status: 200, body: { alerted: false, duplicate: true } };
@@ -259,7 +340,7 @@ export async function handleRetellWebhook({ rawBody, signature, env = process.en
   }
 
   const text = formatAlert(fields, route.business);
-  const { sent, failed } = await sendAlert(route, text, { env, fetchImpl });
+  const { sent, failed } = await sendAlert(route, text, { env, fetchImpl, callId: fields.callId });
   if (sent === 0) {
     // Nothing reached the desk: let Retell retry.
     console.error(`Alert not delivered for call ${fields.callId} (${failed} channel(s) failed)`);

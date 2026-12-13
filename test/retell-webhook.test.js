@@ -208,6 +208,85 @@ test('cleanPhone keeps digits and a leading plus only', () => {
   assert.equal(shouldAlert({ hasAnalysis: true, needsFollowup: null }), true);
 });
 
+const EMAIL_ENV = {
+  ALERT_ROUTES: JSON.stringify({ [AGENT]: { business: 'SkinPress', email_to: ['desk@skinpress.test', 'not an email'] } }),
+  RESEND_API_KEY: 're_test',
+  ALERT_EMAIL_FROM: 'Sarah <alerts@junivoai.test>',
+};
+
+test('emails the desk through Resend with the alert as subject and body', async () => {
+  const r = await run(
+    analyzedCall({ caller_name: 'Jane Kim', callback_number: '5625550123', service: 'Botox', needs_staff_followup: true }),
+    { envOverrides: EMAIL_ENV },
+  );
+  assert.equal(r.status, 200);
+  assert.equal(r.body.alerted, true);
+  assert.equal(r.fetchCalls.length, 1);
+  const call = r.fetchCalls[0];
+  assert.equal(call.url, 'https://api.resend.com/emails');
+  assert.equal(call.init.headers.Authorization, 'Bearer re_test');
+  assert.equal(call.init.headers['Idempotency-Key'], 'retell-alert-call_123');
+  const body = JSON.parse(call.init.body);
+  assert.deepEqual(body.to, ['desk@skinpress.test']);
+  assert.equal(body.from, 'Sarah <alerts@junivoai.test>');
+  assert.equal(body.subject, 'SkinPress: callback needed');
+  assert.match(body.text, /Name: Jane Kim/);
+  assert.doesNotMatch(body.text, /pregnan|accutane/i);
+});
+
+test('email without Resend settings fails, so Retell retries', async () => {
+  const r = await run(analyzedCall({ needs_staff_followup: true }), {
+    envOverrides: { ...EMAIL_ENV, RESEND_API_KEY: '' },
+  });
+  assert.equal(r.status, 502);
+  assert.equal(r.fetchCalls.length, 0);
+});
+
+test('post-call custom function body { name, call, args } alerts from call_analysis', async () => {
+  const { event, ...rest } = analyzedCall({ caller_name: 'Min Park', needs_staff_followup: true });
+  assert.equal(event, 'call_analyzed');
+  const r = await run({ name: 'staff_alert', ...rest, args: { caller_name: 'ignored when analysis has it' } }, {
+    envOverrides: EMAIL_ENV,
+  });
+  assert.equal(r.body.alerted, true);
+  assert.match(JSON.parse(r.fetchCalls[0].init.body).text, /Name: Min Park/);
+});
+
+test('post-call custom function falls back to args when the call has no analysis', async () => {
+  const r = await run(
+    {
+      name: 'staff_alert',
+      call: { call_id: 'call_9', agent_id: AGENT, from_number: '+15625550999', transcript: 'secret' },
+      args: { caller_name: 'Lee', service: 'Hydrafacial', needs_staff_followup: 'true', urgency: '{{urgency}}' },
+    },
+    { envOverrides: EMAIL_ENV },
+  );
+  assert.equal(r.body.alerted, true);
+  const text = JSON.parse(r.fetchCalls[0].init.body).text;
+  assert.match(text, /Name: Lee/);
+  assert.match(text, /Service: Hydrafacial/);
+  assert.match(text, /Callback: \+15625550999/);
+  assert.doesNotMatch(text, /\{\{|secret/);
+});
+
+test('args-only body alerts; unfilled template ids are dropped and the default route is used', async () => {
+  const r = await run(
+    { call_id: '{{call_id}}', agent_id: '{{agent_id}}', caller_name: 'Kim', callback_number: '562 555 0101', needs_staff_followup: true },
+    { envOverrides: { ...EMAIL_ENV, ALERT_ROUTES: JSON.stringify({ default: { email_to: 'desk@skinpress.test' } }) } },
+  );
+  assert.equal(r.body.alerted, true);
+  const call = r.fetchCalls[0];
+  assert.equal(call.init.headers['Idempotency-Key'], undefined);
+  assert.match(JSON.parse(call.init.body).text, /Call ID: unknown/);
+});
+
+test('a body that is none of the three shapes is rejected', async () => {
+  const r = await run({ hello: 'world' });
+  assert.equal(r.status, 400);
+  const arr = await run([1, 2]);
+  assert.equal(arr.status, 400);
+});
+
 function mockRes() {
   return {
     statusCode: 0,

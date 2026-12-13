@@ -1,10 +1,11 @@
 // POST /api/retell-webhook — Retell post-call webhook → front-desk alert.
 //
-// Set this URL as the agent's webhook in the Retell dashboard. The signature is
-// checked against the raw body, so body parsing is off for this route.
+// Point a Retell Workflow post-call custom function (or the agent's webhook) at
+// this URL. The signature is checked against the raw body, so body parsing is
+// off for this route.
 // Env: RETELL_WEBHOOK_API_KEY (the Retell API key with the webhook badge),
-// ALERT_ROUTES, and TWILIO_* if alerts go out by SMS. See
-// docs/retell-config-checklist.md.
+// ALERT_ROUTES, RESEND_API_KEY + ALERT_EMAIL_FROM for email, and TWILIO_* for
+// SMS. See docs/retell-config-checklist.md.
 
 import { handleRetellWebhook } from './_lib/retellAlert.js';
 

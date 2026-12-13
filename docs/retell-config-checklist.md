@@ -55,7 +55,24 @@ The webhook alerts when `needs_staff_followup` is true, and also when analysis i
 
 The route is `POST /api/retell-webhook` (`api/retell-webhook.js`, with the logic in `api/_lib/retellAlert.js`).
 
-It verifies `x-retell-signature` against the raw body, handles only `call_analyzed` events, and sends name, callback number, service, preferred time, reason, language and whether the text went out. It never sends the transcript, recording or summary.
+It verifies `x-retell-signature` against the raw body and sends name, callback number, service, preferred time, reason, language and whether the text went out. It never sends the transcript, recording or summary.
+
+It accepts three request shapes, all signed the same way:
+
+- the agent webhook (`{event, call}`; only `call_analyzed` alerts);
+- a Workflow **post-call custom function** (`{name, call, args}`), which runs after Post Call Extraction. Fields come from the call's analysis, with `args` filling any gaps;
+- the same function with **Payload: args only** (the fields at the top level).
+
+**Decided (Dec 12, 2026): staff alerts go by email**, delivered through Resend.
+
+**How to wire it (keeps the `api.chat-dash.com` agent webhook as is):** on each agent, open **Workflow → Post-call functions → Add → Custom function**.
+
+- **URL:** `https://<your-domain>/api/retell-webhook`
+- **Method:** POST
+- **Payload: args only:** off
+- **Gate:** none. The route decides itself, from `needs_staff_followup`.
+
+Don't also point the agent webhook here, or the route will get every call twice. The dedupe and Resend's idempotency key catch most repeats, but it's wasted work.
 
 **Before setting the URL:** resolve the plan's open question on where the webhook runs. Retell sends the **full transcript** to whatever receives it, so if counsel says call content is PHI, the host needs a BAA. The fallback is that staff read calls in the Retell dashboard, with no webhook.
 
@@ -64,19 +81,23 @@ Environment variables (Vercel project settings, or `.env` for `npm run dev:serve
 | Variable | Value |
 |---|---|
 | `RETELL_WEBHOOK_API_KEY` | The Retell API key that has the **webhook badge**. The route answers 500 until this is set. |
-| `ALERT_ROUTES` | JSON keyed by agent id. Example: `{"agent_EN_ID":{"business":"SkinPress","slack_webhook_url":"https://hooks.slack.com/services/…","sms_to":["+1562…"]},"agent_KR_ID":{…same…}}`. An optional `"default"` entry catches other agents. Unknown agents are acknowledged and skipped. |
+| `ALERT_ROUTES` | JSON keyed by agent id. SkinPress: `{"agent_05effaab803486386ca4d04f26":{"business":"SkinPress","email_to":["<staff inbox>"]},"agent_79c5ce804698a97d03bcee049e":{"business":"SkinPress","email_to":["<staff inbox>"]}}`. Each route can also have `slack_webhook_url` and `sms_to`. An optional `"default"` entry catches other agents. Unknown agents are acknowledged and skipped. |
+| `RESEND_API_KEY` | A Resend API key with send access, for any route with `email_to`. |
+| `ALERT_EMAIL_FROM` | The sender, e.g. `SkinPress Alerts <alerts@junivoai.com>`. The domain must be verified in Resend. Until then, Resend's test sender `onboarding@resend.dev` only delivers to the Resend account's own address. |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` | Only if any route has `sms_to`. A 10DLC-registered number. |
 | `ALERT_ON_ALL_CALLS` | Optional. `true` alerts on every analyzed call, which is useful in week 1. |
 
-- [ ] Set the env vars, deploy, then set the agent webhook URL to `https://<your-domain>/api/retell-webhook` on **both** agents.
+- [ ] Create a Resend account, verify the sending domain, and create an API key.
+- [ ] Set the env vars, deploy, then add the post-call custom function (above) on **both** agents, and publish them.
 - [ ] Don't put SkinPress's Boulevard business id in code or env. It belongs only in the agent's SMS node.
 - [ ] **Check raw-body handling on a Vercel preview.** The route turns off body parsing and reads the request stream. If a signed test call returns 401 on Vercel but not locally, set the env var `NODEJS_HELPERS=0` and retest.
 - [ ] Make a test call and confirm the alert arrives in under 60 s.
 
 Behavior worth knowing:
 
-- If every channel fails, it returns 502 so Retell retries.
-- After one success, a retry of the same `call_id` isn't re-sent (best effort, per warm instance).
+- If every channel fails, it returns 502 so Retell retries. A custom function doesn't retry by default, so set its retries to 2 if the form offers it.
+- After one success, a retry of the same `call_id` isn't re-sent (best effort, per warm instance). Email also sends Resend an `Idempotency-Key` of `retell-alert-<call_id>`, so Resend drops a duplicate within 24 hours, even across instances.
+- The post-call function's exact request body isn't fully documented by Retell. If a test call's email shows "No post-call analysis", turn on **Payload: args only** and add args named after the analysis fields (e.g. `caller_name` = `{{caller_name}}`), plus `call_id` = `{{call_id}}` and `agent_id` = `{{agent_id}}`.
 - Logs contain only the call id.
 
 ## 4. Graph check (step 20)
