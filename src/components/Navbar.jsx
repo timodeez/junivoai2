@@ -1,0 +1,162 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { MessageSquare, Zap, BarChart3, Globe, X, Menu, ChevronDown } from 'lucide-react';
+import { CALENDAR_URL, LOGIN_URL } from '../config.js';
+
+export const Logo = ({ dark = false }) => (
+  <span className="flex items-center gap-2">
+    <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600">
+      <Zap className="h-4 w-4 fill-current text-white" aria-hidden="true" />
+    </span>
+    <span className={`text-lg font-bold tracking-tight ${dark ? 'text-white' : 'text-slate-900'}`}>
+      JuniVo<span className="text-blue-600"> Ai</span>
+    </span>
+  </span>
+);
+
+const Navbar = ({ lang, setLang, t, currentPage, setCurrentPage }) => {
+  const [isScrolled, setIsScrolled] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef(null);
+
+  useEffect(() => {
+    const onScroll = () => setIsScrolled(window.scrollY > 8);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  useEffect(() => {
+    if (!moreOpen) return undefined;
+    const close = (e) => { if (moreRef.current && !moreRef.current.contains(e.target)) setMoreOpen(false); };
+    const esc = (e) => { if (e.key === 'Escape') setMoreOpen(false); };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
+  }, [moreOpen]);
+
+  const go = (page) => {
+    setCurrentPage(page);
+    setMobileOpen(false);
+    setMoreOpen(false);
+  };
+  const toggleLang = () => setLang(lang === 'en' ? 'ko' : 'en');
+
+  const primary = [
+    { page: 'receptionist', label: t.nav.receptionist },
+    { page: 'solutions', label: t.nav.solutions },
+    { page: 'pricing', label: t.nav.pricing },
+  ];
+  const more = [
+    { page: 'sales-agent', label: t.nav.salesAgent, icon: Zap },
+    { page: 'chatbot', label: t.nav.chatbot, icon: MessageSquare },
+    { page: 'product', label: t.nav.analytics, icon: BarChart3 },
+  ];
+  const linkClass = (page) =>
+    `text-sm font-medium transition-colors ${currentPage === page ? 'text-slate-900' : 'text-slate-500 hover:text-slate-900'}`;
+  const moreActive = more.some((m) => m.page === currentPage);
+
+  return (
+    <header
+      className={`fixed inset-x-0 top-0 z-50 transition-colors ${
+        isScrolled || mobileOpen ? 'border-b border-slate-200 bg-white/95 backdrop-blur' : 'bg-transparent'
+      }`}
+    >
+      <nav className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:px-6" aria-label="Main">
+        <button type="button" onClick={() => go('home')} aria-label="JuniVo Ai home">
+          <Logo />
+        </button>
+
+        <div className="hidden items-center gap-7 md:flex">
+          {primary.map((p) => (
+            <button key={p.page} type="button" onClick={() => go(p.page)} className={linkClass(p.page)} aria-current={currentPage === p.page ? 'page' : undefined}>
+              {p.label}
+            </button>
+          ))}
+          <div className="relative" ref={moreRef}>
+            <button
+              type="button"
+              onClick={() => setMoreOpen((o) => !o)}
+              aria-expanded={moreOpen}
+              className={`flex items-center gap-1 text-sm font-medium transition-colors ${moreActive ? 'text-slate-900' : 'text-slate-500 hover:text-slate-900'}`}
+            >
+              {t.nav.more} <ChevronDown size={14} className={`transition-transform ${moreOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+            </button>
+            {moreOpen && (
+              <div className="absolute left-1/2 top-full w-60 -translate-x-1/2 pt-3">
+                <div className="rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
+                  {more.map(({ page, label, icon: Icon }) => (
+                    <button
+                      key={page}
+                      type="button"
+                      onClick={() => go(page)}
+                      className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                    >
+                      <Icon size={16} aria-hidden="true" /> {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="hidden items-center gap-4 md:flex">
+          <button
+            type="button"
+            onClick={toggleLang}
+            className="flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-bold text-slate-500 hover:text-slate-900"
+            aria-label={lang === 'en' ? '한국어로 보기' : 'View in English'}
+          >
+            <Globe className="h-3 w-3" aria-hidden="true" /> {lang === 'en' ? 'KR' : 'EN'}
+          </button>
+          <a href={LOGIN_URL} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-slate-500 hover:text-slate-900">
+            {t.nav.login}
+          </a>
+          <a href={CALENDAR_URL} target="_blank" rel="noopener noreferrer" className="rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800">
+            {t.nav.bookDemo}
+          </a>
+        </div>
+
+        <div className="flex items-center gap-3 md:hidden">
+          <button
+            type="button"
+            onClick={toggleLang}
+            className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-bold text-slate-500"
+            aria-label={lang === 'en' ? '한국어로 보기' : 'View in English'}
+          >
+            {lang === 'en' ? 'KR' : 'EN'}
+          </button>
+          <button type="button" onClick={() => setMobileOpen((o) => !o)} className="p-1 text-slate-900" aria-expanded={mobileOpen} aria-label={t.nav.menu}>
+            {mobileOpen ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
+          </button>
+        </div>
+      </nav>
+
+      {mobileOpen && (
+        <div className="border-t border-slate-100 bg-white px-5 pb-6 pt-2 md:hidden">
+          <div className="flex flex-col">
+            {[...primary, ...more].map(({ page, label }) => (
+              <button
+                key={page}
+                type="button"
+                onClick={() => go(page)}
+                className={`border-b border-slate-100 py-3.5 text-left font-medium ${currentPage === page ? 'text-slate-900' : 'text-slate-600'}`}
+              >
+                {label}
+              </button>
+            ))}
+            <a href={LOGIN_URL} target="_blank" rel="noopener noreferrer" className="py-3.5 font-medium text-slate-600">
+              {t.nav.login}
+            </a>
+          </div>
+          <a href={CALENDAR_URL} target="_blank" rel="noopener noreferrer" className="mt-3 block rounded-full bg-slate-900 py-3 text-center font-semibold text-white">
+            {t.nav.bookDemo}
+          </a>
+        </div>
+      )}
+    </header>
+  );
+};
+
+export default Navbar;
