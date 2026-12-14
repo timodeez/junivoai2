@@ -81,13 +81,14 @@ Environment variables (Vercel project settings, or `.env` for `npm run dev:serve
 | Variable | Value |
 |---|---|
 | `RETELL_WEBHOOK_API_KEY` | The Retell API key that has the **webhook badge**. The route answers 500 until this is set. |
-| `ALERT_ROUTES` | JSON keyed by agent id. SkinPress: `{"agent_05effaab803486386ca4d04f26":{"business":"SkinPress","email_to":["<staff inbox>"]},"agent_79c5ce804698a97d03bcee049e":{"business":"SkinPress","email_to":["<staff inbox>"]}}`. Each route can also have `slack_webhook_url` and `sms_to`. An optional `"default"` entry catches other agents. Unknown agents are acknowledged and skipped. |
+| `ALERT_ROUTES` | JSON keyed by agent id. SkinPress: `{"agent_05effaab803486386ca4d04f26":{"business":"SkinPress","email_to":["kim@skinpressmedspa.com"]},"agent_79c5ce804698a97d03bcee049e":{"business":"SkinPress","email_to":["kim@skinpressmedspa.com"]}}`. Each route can also have `slack_webhook_url` and `sms_to`. An optional `"default"` entry catches other agents. Unknown agents are acknowledged and skipped. |
 | `RESEND_API_KEY` | A Resend API key with send access, for any route with `email_to`. |
-| `ALERT_EMAIL_FROM` | The sender, e.g. `SkinPress Alerts <alerts@junivoai.com>`. The domain must be verified in Resend. Until then, Resend's test sender `onboarding@resend.dev` only delivers to the Resend account's own address. |
+| `ALERT_EMAIL_FROM` | The sender: `SkinPress Alerts <alerts@junivoai.com>`. junivoai.com is set up in Resend (DNS added in Squarespace, Dec 13, 2026). |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` | Only if any route has `sms_to`. A 10DLC-registered number. |
 | `ALERT_ON_ALL_CALLS` | Optional. `true` alerts on every analyzed call, which is useful in week 1. |
 
-- [ ] Create a Resend account, verify the sending domain, and create an API key.
+- [x] Create a Resend account and verify junivoai.com (Dec 13, 2026).
+- [ ] Create a Resend API key (Sending access, junivoai.com only).
 - [ ] Set the env vars, deploy, then add the post-call custom function (above) on **both** agents, and publish them.
 - [ ] Don't put SkinPress's Boulevard business id in code or env. It belongs only in the agent's SMS node.
 - [ ] **Check raw-body handling on a Vercel preview.** The route turns off body parsing and reads the request stream. If a signed test call returns 401 on Vercel but not locally, set the env var `NODEJS_HELPERS=0` and retest.
