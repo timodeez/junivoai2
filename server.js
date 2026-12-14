@@ -4,12 +4,21 @@ import cors from 'cors';
 import Retell from 'retell-sdk';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
+import retellWebhook from './api/retell-webhook.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 const app = express();
 app.use(cors());
+
+// Retell's webhook signature is computed over the raw body, so this route must
+// be registered before express.json() and must receive the body unparsed.
+app.post('/api/retell-webhook', express.raw({ type: '*/*', limit: '5mb' }), (req, res) => {
+  req.rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+  return retellWebhook(req, res);
+});
+
 app.use(express.json());
 
 if (!process.env.SECRET_API_KEY_RETELL) {
@@ -46,7 +55,7 @@ app.post('/api/create-web-call', async (req, res) => {
 });
 
 app.use(express.static(join(__dirname, 'dist')));
-app.get('*', (_req, res) => {
+app.get('/{*splat}', (_req, res) => {
   res.sendFile(join(__dirname, 'dist', 'index.html'));
 });
 
