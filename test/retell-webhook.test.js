@@ -280,6 +280,15 @@ test('args-only body alerts; unfilled template ids are dropped and the default r
   assert.match(JSON.parse(call.init.body).text, /Call ID: unknown/);
 });
 
+test('a route with no usable channel is acknowledged, not retried', async () => {
+  const r = await run(analyzedCall({ needs_staff_followup: true }), {
+    envOverrides: { ...EMAIL_ENV, ALERT_ROUTES: JSON.stringify({ [AGENT]: { email_to: ['typo-at-example.com'] } }) },
+  });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.reason, 'no channel');
+  assert.equal(r.fetchCalls.length, 0);
+});
+
 test('a body that is none of the three shapes is rejected', async () => {
   const r = await run({ hello: 'world' });
   assert.equal(r.status, 400);

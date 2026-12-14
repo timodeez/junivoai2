@@ -3,7 +3,7 @@
 // Rules this file enforces:
 // - Only a fixed allow-list of post-call analysis fields ever leaves this file.
 //   The transcript, recording URL, call summary and any free-text "reason" are
-//   never read into an alert, so no medical details reach Slack or SMS.
+//   never read into an alert, so no medical details reach email, Slack or SMS.
 // - Alerts are routed by agent_id (ALERT_ROUTES env var), so one deployment can
 //   serve several businesses without business ids or numbers in code.
 // - Nothing here logs caller details; logs carry the call_id only.
@@ -341,6 +341,11 @@ export async function handleRetellWebhook({ rawBody, signature, env = process.en
 
   const text = formatAlert(fields, route.business);
   const { sent, failed } = await sendAlert(route, text, { env, fetchImpl, callId: fields.callId });
+  if (sent === 0 && failed === 0) {
+    // A config problem a retry can't fix (e.g. every email_to address is invalid).
+    console.error(`Alert route for agent ${fields.agentId || '(none)'} has no usable channel; call ${fields.callId}`);
+    return { status: 200, body: { alerted: false, reason: 'no channel' } };
+  }
   if (sent === 0) {
     // Nothing reached the desk: let Retell retry.
     console.error(`Alert not delivered for call ${fields.callId} (${failed} channel(s) failed)`);

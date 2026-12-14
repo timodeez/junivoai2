@@ -97,6 +97,8 @@ Behavior worth knowing:
 
 - If every channel fails, it returns 502 so Retell retries. A custom function doesn't retry by default, so set its retries to 2 if the form offers it.
 - After one success, a retry of the same `call_id` isn't re-sent (best effort, per warm instance). Email also sends Resend an `Idempotency-Key` of `retell-alert-<call_id>`, so Resend drops a duplicate within 24 hours, even across instances.
+- A call that presses 2 and moves to the Korean agent is still recorded under the English agent (checked on the Dec 12 test call), so the English agent's post-call function is the one that fires. Configure it on both agents anyway.
+- If no channel on the route is usable (e.g. every `email_to` address is mistyped), it logs the problem and answers 200, since a retry can't fix config.
 - The post-call function's exact request body isn't fully documented by Retell. If a test call's email shows "No post-call analysis", turn on **Payload: args only** and add args named after the analysis fields (e.g. `caller_name` = `{{caller_name}}`), plus `call_id` = `{{call_id}}` and `agent_id` = `{{agent_id}}`.
 - Logs contain only the call id.
 
