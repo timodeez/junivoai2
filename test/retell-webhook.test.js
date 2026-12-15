@@ -115,12 +115,8 @@ test('alerts Slack and SMS with allow-listed fields only, never transcript or su
 
   const slack = r.fetchCalls.find((c) => c.url.includes('slack'));
   const text = JSON.parse(slack.init.body).text;
-  assert.match(text, /SkinPress: URGENT callback needed/);
-  assert.match(text, /Name: Jane Kim/);
-  assert.match(text, /Callback: 5625550123/);
-  assert.match(text, /Service: Botox/);
-  assert.match(text, /Preferred time: Tuesday afternoon/);
-  assert.match(text, /Reason: Reschedule \| Language: Korean \| Booking link texted: no/);
+  assert.match(text, /SkinPress — Urgent call review/);
+  assert.doesNotMatch(text, /Jane|562555|Botox|Tuesday|Reschedule|Korean|call_123/i);
   assert.doesNotMatch(text, /pregnan|accutane|transcript|rec\.wav/i);
 
   const sms = r.fetchCalls.find((c) => c.url.includes('twilio'));
@@ -138,12 +134,12 @@ test('no alert when the agent says no follow-up is needed', async () => {
   assert.equal(r.fetchCalls.length, 0);
 });
 
-test('alerts when analysis is missing, using the caller id as the number', async () => {
+test('alerts when analysis is missing, without revealing caller ID', async () => {
   const r = await run(analyzedCall({}));
   assert.equal(r.body.alerted, true);
   const text = JSON.parse(r.fetchCalls.find((c) => c.url.includes('slack')).init.body).text;
-  assert.match(text, /Callback: \+15625550123/);
-  assert.match(text, /No post-call analysis/);
+  assert.doesNotMatch(text, /15625550123|callback needed/i);
+  assert.match(text, /Call History/);
 });
 
 test('ALERT_ON_ALL_CALLS alerts even when no follow-up is flagged', async () => {
@@ -225,12 +221,12 @@ test('emails the desk through Resend with the alert as subject and body', async 
   const call = r.fetchCalls[0];
   assert.equal(call.url, 'https://api.resend.com/emails');
   assert.equal(call.init.headers.Authorization, 'Bearer re_test');
-  assert.equal(call.init.headers['Idempotency-Key'], 'retell-alert-call_123');
+  assert.equal(call.init.headers['Idempotency-Key'], 'retell-review-v2-call_123');
   const body = JSON.parse(call.init.body);
   assert.deepEqual(body.to, ['desk@skinpress.test']);
   assert.equal(body.from, 'Sarah <alerts@junivoai.test>');
-  assert.equal(body.subject, 'SkinPress: callback needed');
-  assert.match(body.text, /Name: Jane Kim/);
+  assert.equal(body.subject, 'SkinPress — Call review');
+  assert.doesNotMatch(body.text, /Jane|Botox|562555|call_123/);
   assert.doesNotMatch(body.text, /pregnan|accutane/i);
 });
 
@@ -249,7 +245,7 @@ test('post-call custom function body { name, call, args } alerts from call_analy
     envOverrides: EMAIL_ENV,
   });
   assert.equal(r.body.alerted, true);
-  assert.match(JSON.parse(r.fetchCalls[0].init.body).text, /Name: Min Park/);
+  assert.doesNotMatch(JSON.parse(r.fetchCalls[0].init.body).text, /Min Park|ignored when/);
 });
 
 test('post-call custom function falls back to args when the call has no analysis', async () => {
@@ -263,9 +259,7 @@ test('post-call custom function falls back to args when the call has no analysis
   );
   assert.equal(r.body.alerted, true);
   const text = JSON.parse(r.fetchCalls[0].init.body).text;
-  assert.match(text, /Name: Lee/);
-  assert.match(text, /Service: Hydrafacial/);
-  assert.match(text, /Callback: \+15625550999/);
+  assert.doesNotMatch(text, /Lee|Hydrafacial|15625550999/);
   assert.doesNotMatch(text, /\{\{|secret/);
 });
 
@@ -277,14 +271,14 @@ test('args-only body alerts; unfilled template ids are dropped and the default r
   assert.equal(r.body.alerted, true);
   const call = r.fetchCalls[0];
   assert.equal(call.init.headers['Idempotency-Key'], undefined);
-  assert.match(JSON.parse(call.init.body).text, /Call ID: unknown/);
+  assert.doesNotMatch(JSON.parse(call.init.body).text, /Call ID|Kim|555/);
 });
 
-test('a route with no usable channel is acknowledged, not retried', async () => {
+test('a route with no usable channel reports a configuration failure', async () => {
   const r = await run(analyzedCall({ needs_staff_followup: true }), {
     envOverrides: { ...EMAIL_ENV, ALERT_ROUTES: JSON.stringify({ [AGENT]: { email_to: ['typo-at-example.com'] } }) },
   });
-  assert.equal(r.status, 200);
+  assert.equal(r.status, 503);
   assert.equal(r.body.reason, 'no channel');
   assert.equal(r.fetchCalls.length, 0);
 });
@@ -325,4 +319,27 @@ test('HTTP handler reads the raw stream and rejects non-POST', async () => {
   } finally {
     delete process.env.RETELL_WEBHOOK_API_KEY;
   }
+});
+
+test('caller ID never fills an empty, partial, conflicting or declined callback', () => {
+  const call = { from_number: '+15625550123' };
+  for (const number of ['', '5550123', '310555012', '31055501234', '3105550123 ext 4', 'wrong 3105550123']) {
+    assert.equal(extractAlertFields(call, { needs_staff_followup: true, callback_number: number }).callbackNumber, '');
+  }
+  assert.equal(extractAlertFields(call, { needs_staff_followup: false, callback_number: '3105550123' }).callbackNumber, '');
+});
+
+test('a blank analysis and a corrected delivery share one generic review notice', async () => {
+  const a = await run(analyzedCall({}), { envOverrides: EMAIL_ENV });
+  assert.doesNotMatch(a.fetchCalls[0].init.body, /call_123|555|callback needed/i);
+  const b = await run(analyzedCall({needs_staff_followup:true, callback_number:'3105550123'}), {envOverrides:EMAIL_ENV});
+  assert.equal(b.body.duplicate,true);
+  const c = await run(analyzedCall({needs_staff_followup:true, urgency:'high'}), {envOverrides:EMAIL_ENV});
+  assert.match(JSON.parse(c.fetchCalls[0].init.body).subject,/Urgent/);
+});
+
+test('absent routing configuration is visible to the sender', async () => {
+  const r = await run(analyzedCall({needs_staff_followup:true}), {envOverrides:{ ALERT_ROUTES:'{}' }});
+  assert.equal(r.status,503);
+  assert.equal(r.fetchCalls.length,0);
 });
