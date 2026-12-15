@@ -1,9 +1,7 @@
 // Staff-alert logic for Retell's post-call webhook (plan step 18).
 //
 // Rules this file enforces:
-// - Only a fixed allow-list of post-call analysis fields ever leaves this file.
-//   The transcript, recording URL, call summary and any free-text "reason" are
-//   never read into an alert, so no medical details reach email, Slack or SMS.
+// - Only review notices leave the webhook. Verify the latest call in Retell.
 // - Alerts are routed by agent_id (ALERT_ROUTES env var), so one deployment can
 //   serve several businesses without business ids or numbers in code.
 // - Nothing here logs caller details; logs carry the call_id only.
@@ -52,11 +50,11 @@ function oneOf(value, allowed, fallback) {
   return allowed.includes(v) ? v : fallback;
 }
 
-/** Keep only digits and a leading +, so a phone field can't carry free text. */
+/** Accept a single US number. A valid shape alone does not establish consent. */
 export function cleanPhone(value) {
-  const s = clean(value, 40);
-  const digits = s.replace(/[^\d+]/g, '').replace(/(?!^)\+/g, '');
-  return digits.replace(/\D/g, '').length >= 7 ? digits : '';
+  const raw = String(value ?? '').trim();
+  if (!/^(?:\+?1[ .-]?)?(?:\([2-9]\d{2}\)|[2-9]\d{2})[ .-]?[2-9]\d{2}[ .-]?\d{4}$/.test(raw)) return '';
+  return raw.replace(/[^\d+]/g, '');
 }
 
 /** A `{{variable}}` Retell didn't fill in counts as empty, not as a value. */
@@ -87,7 +85,7 @@ export function extractAlertFields(call = {}, data = pickAnalysisFields(call.cal
     callId: clean(call.call_id, 80),
     agentId: clean(call.agent_id, 80),
     callerName: clean(data.caller_name, 40),
-    callbackNumber: cleanPhone(data.callback_number) || cleanPhone(call.from_number),
+    callbackNumber: toBool(data.needs_staff_followup) === true ? cleanPhone(data.callback_number) : '',
     language: LANGUAGES[lang] || (lang ? 'Other' : ''),
     intent: oneOf(data.intent, INTENTS, data.intent ? 'other' : ''),
     service: clean(data.service, 40),
@@ -112,33 +110,16 @@ export function shouldAlert(fields, { alertOnAll = false } = {}) {
   return false;
 }
 
-const INTENT_LABEL = {
-  new_booking: 'New booking',
-  reschedule: 'Reschedule',
-  cancel: 'Cancel',
-  question: 'Question',
-  complaint: 'Complaint',
-  other: 'Other',
-};
-
+// A follow-up flag can be true even if the caller hung up during readback.
+// Never put contact details or treatment information in an external notice.
 export function formatAlert(fields, businessName = '') {
-  const urgent = fields.urgency === 'high';
-  const head = `${businessName ? `${clean(businessName, 40)}: ` : ''}${urgent ? 'URGENT ' : ''}callback needed`;
-  const lines = [
-    head,
-    `Name: ${fields.callerName || 'not given'}`,
-    `Callback: ${fields.callbackNumber || 'not given'}`,
-    `Service: ${fields.service || 'not given'}`,
-    `Preferred time: ${fields.preferredTimes || 'not given'}`,
-  ];
-  const extras = [];
-  if (fields.intent) extras.push(`Reason: ${INTENT_LABEL[fields.intent]}`);
-  if (fields.language) extras.push(`Language: ${fields.language}`);
-  if (fields.smsSent !== null) extras.push(`Booking link texted: ${fields.smsSent ? 'yes' : 'no'}`);
-  if (extras.length) lines.push(extras.join(' | '));
-  if (!fields.hasAnalysis) lines.push('(No post-call analysis: check the call in Retell.)');
-  lines.push(`Call ID: ${fields.callId || 'unknown'} (details in the Retell dashboard)`);
-  return lines.join('\n');
+  const business = clean(businessName, 40);
+  const title = [business, fields.urgency === 'high' ? 'Urgent call review' : 'Call review'].filter(Boolean).join(' — ');
+  return [
+    title,
+    'Open Call History in Retell to review this call.',
+    'Only return a call after checking consent and the final number confirmed by the caller. Never use caller ID as a substitute.',
+  ].join('\n');
 }
 
 /**
@@ -231,7 +212,7 @@ export async function sendAlert(route, text, { env = process.env, fetchImpl = gl
   const emailTo = asList(route.email_to).map((e) => String(e).trim()).filter((e) => EMAIL_RE.test(e));
   if (asList(route.email_to).length !== emailTo.length) console.error('ALERT_ROUTES has an invalid email_to address');
   if (emailTo.length) {
-    const idem = callId ? `retell-alert-${callId}` : '';
+    const idem = callId ? `retell-review-v2-${callId}` : '';
     jobs.push(() => sendEmail(fetchImpl, env, emailTo, text, idem));
   }
   const results = await Promise.allSettled(jobs.map((job) => job()));
@@ -298,7 +279,7 @@ export function parsePayload(payload) {
   const data = pickAnalysisFields(payload);
   const callId = filled(payload.call_id);
   if (Object.keys(data).length === 0 && !callId) return { invalid: true };
-  const call = { call_id: callId, agent_id: filled(payload.agent_id), from_number: filled(payload.from_number) };
+  const call = { call_id: callId, agent_id: filled(payload.agent_id) };
   return { call, data };
 }
 
@@ -331,26 +312,30 @@ export async function handleRetellWebhook({ rawBody, signature, env = process.en
   const fields = extractAlertFields(parsed.call, parsed.data);
   const alertOnAll = toBool(env.ALERT_ON_ALL_CALLS) === true;
   if (!shouldAlert(fields, { alertOnAll })) return { status: 200, body: { alerted: false } };
-  if (seenRecently(fields.callId)) return { status: 200, body: { alerted: false, duplicate: true } };
+  // The private call record is authoritative. Allow urgent escalations through.
+  const alertKey = fields.callId && (fields.urgency === 'high' ? fields.callId + '-urgent' : fields.callId);
+  if (seenRecently(alertKey)) return { status: 200, body: { alerted: false, duplicate: true } };
 
-  const route = routeFor(parseRoutes(env.ALERT_ROUTES), fields.agentId);
+  const routes = parseRoutes(env.ALERT_ROUTES);
+  if (Object.keys(routes).length === 0) return { status: 503, body: { alerted: false, reason: 'missing configuration' } };
+  const route = routeFor(routes, fields.agentId);
   if (!route) {
     console.error(`No alert route for agent ${fields.agentId || '(none)'}; call ${fields.callId}`);
     return { status: 200, body: { alerted: false, reason: 'no route' } };
   }
 
   const text = formatAlert(fields, route.business);
-  const { sent, failed } = await sendAlert(route, text, { env, fetchImpl, callId: fields.callId });
+  const { sent, failed } = await sendAlert(route, text, { env, fetchImpl, callId: alertKey });
   if (sent === 0 && failed === 0) {
     // A config problem a retry can't fix (e.g. every email_to address is invalid).
     console.error(`Alert route for agent ${fields.agentId || '(none)'} has no usable channel; call ${fields.callId}`);
-    return { status: 200, body: { alerted: false, reason: 'no channel' } };
+    return { status: 503, body: { alerted: false, reason: 'no channel' } };
   }
   if (sent === 0) {
     // Nothing reached the desk: let Retell retry.
     console.error(`Alert not delivered for call ${fields.callId} (${failed} channel(s) failed)`);
     return { status: 502, body: { error: 'Alert delivery failed' } };
   }
-  markSeen(fields.callId);
+  markSeen(alertKey);
   return { status: 200, body: { alerted: true, sent, failed } };
 }
