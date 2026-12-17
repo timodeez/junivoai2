@@ -147,9 +147,9 @@ test('ALERT_ON_ALL_CALLS alerts even when no follow-up is flagged', async () => 
   assert.equal(r.body.alerted, true);
 });
 
-test('unknown agent without a default route is acknowledged, not alerted', async () => {
+test('missing agent route returns a retryable error without delivery', async () => {
   const r = await run(analyzedCall({ needs_staff_followup: true }, { agent_id: 'agent_other' }));
-  assert.equal(r.status, 200);
+  assert.equal(r.status, 503);
   assert.equal(r.body.reason, 'no route');
   assert.equal(r.fetchCalls.length, 0);
 });
@@ -221,7 +221,7 @@ test('emails the desk through Resend with the alert as subject and body', async 
   const call = r.fetchCalls[0];
   assert.equal(call.url, 'https://api.resend.com/emails');
   assert.equal(call.init.headers.Authorization, 'Bearer re_test');
-  assert.equal(call.init.headers['Idempotency-Key'], 'retell-review-v2-call_123');
+  assert.match(call.init.headers['Idempotency-Key'], /^retell-review-v3-[a-f0-9]{64}$/);
   const body = JSON.parse(call.init.body);
   assert.deepEqual(body.to, ['desk@skinpress.test']);
   assert.equal(body.from, 'Sarah <alerts@junivoai.test>');
@@ -342,4 +342,108 @@ test('absent routing configuration is visible to the sender', async () => {
   const r = await run(analyzedCall({needs_staff_followup:true}), {envOverrides:{ ALERT_ROUTES:'{}' }});
   assert.equal(r.status,503);
   assert.equal(r.fetchCalls.length,0);
+});
+
+
+const inbound = { direction: 'inbound', call_type: 'phone_call' };
+const failure = (extra = {}) => ({
+  event: 'call_ended',
+  call: { call_id: 'call_123', agent_id: AGENT, ...inbound, call_status: 'error', ...extra },
+});
+
+test('urgent requests get a private review even when callback was declined', async () => {
+  const r = await run(analyzedCall({
+    needs_staff_followup: false, urgency: 'high', callback_number: '5625550123', caller_name: 'Private Name',
+  }, inbound), { envOverrides: EMAIL_ENV });
+  assert.equal(r.body.alerted, true);
+  assert.match(JSON.parse(r.fetchCalls[0].init.body).subject, /Urgent/);
+  assert.doesNotMatch(JSON.stringify(r.fetchCalls), /call_123|562555|Private Name|Botox/i);
+  assert.equal((await run(failure())).body.duplicate, true);
+});
+
+test('failed inbound end and analysis generate one regular notice with a stable private retry key', async () => {
+  const first = await run(failure(), { envOverrides: EMAIL_ENV });
+  assert.equal(first.body.alerted, true);
+  assert.equal(first.fetchCalls.length, 1);
+  const next = analyzedCall({ needs_staff_followup: false }, { ...inbound, call_status: 'error' });
+  const second = await run(next, { envOverrides: EMAIL_ENV });
+  assert.equal(second.body.duplicate, true);
+  assert.equal(second.fetchCalls.length, 0);
+  _resetSeen();
+  const cold = await run(next, { envOverrides: EMAIL_ENV });
+  assert.deepEqual(cold.fetchCalls[0].init.headers, first.fetchCalls[0].init.headers);
+  assert.equal(cold.fetchCalls[0].init.body, first.fetchCalls[0].init.body);
+});
+
+test('call_ended handles failures only on identified inbound phone calls', async () => {
+  for (const extra of [
+    { call_status: 'not_connected' },
+    { call_status: 'ended', disconnection_reason: 'no_valid_payment' },
+    { call_status: 'ended', disconnection_reason: 'error_retell' },
+    { call_status: 'ended', disconnection_reason: 'sip_routing_error' },
+  ]) {
+    _resetSeen();
+    assert.equal((await run(failure(extra))).body.alerted, true);
+  }
+  for (const extra of [
+    { call_status: 'ended', disconnection_reason: 'user_hangup' },
+    { call_status: 'ended', disconnection_reason: 'call_transfer' },
+    { direction: undefined }, { call_type: undefined },
+  ]) {
+    assert.equal((await run(failure(extra), { envOverrides: { ALERT_ON_ALL_CALLS: 'true' } })).status, 204);
+  }
+  assert.equal((await run(failure({call_id: ''}))).status, 400);
+});
+
+test('unsuccessful analyzed inbound call needs review, no implied callback', async () => {
+  const payload = analyzedCall({ needs_staff_followup: false, callback_number: '5625550123' }, inbound);
+  payload.call.call_analysis.call_successful = false;
+  const r = await run(payload, { envOverrides: EMAIL_ENV });
+  assert.equal(r.body.alerted, true);
+  assert.doesNotMatch(JSON.stringify(r.fetchCalls), /562555|call_123/);
+  assert.equal(extractAlertFields(payload.call).callbackNumber, '');
+});
+
+test('web and outbound calls are ignored for every payload type even with all-call alerts', async () => {
+  for (const source of [{ call_type: 'web_call' }, { direction: 'outbound' }]) {
+    const call = analyzedCall({ needs_staff_followup: true, urgency: 'high' }, source).call;
+    for (const payload of [
+      { event: 'call_analyzed', call }, failure(source), { name: 'review', call },
+      { ...source, call_id: 'x', agent_id: AGENT, needs_staff_followup: true },
+      { name: 'review', call: { agent_id: AGENT }, args: { ...source, needs_staff_followup: true } },
+    ]) {
+      const r = await run(payload, { envOverrides: { ALERT_ON_ALL_CALLS: 'true' } });
+      assert.equal(r.status, 204);
+      assert.equal(r.fetchCalls.length, 0);
+    }
+  }
+});
+
+test('simultaneous delivery shares success or failure and retries after a failed send', async () => {
+  const rawBody = JSON.stringify(failure());
+  const signature = await sign(rawBody, KEY);
+  for (const ok of [false, true]) {
+    let attempts = 0;
+    const invoke = () => handleRetellWebhook({
+      rawBody, signature, env: env(EMAIL_ENV),
+      fetchImpl: async () => {
+        attempts++;
+        await new Promise(resolve => setTimeout(resolve, 25));
+        return { ok, status: ok ? 200 : 500 };
+      },
+    });
+    const both = await Promise.all([invoke(), invoke()]);
+    assert.equal(attempts, 1);
+    assert.ok(both.every(r => r.status === (ok ? 200 : 502)));
+    assert.equal(both.filter(r => r.body.duplicate).length, ok ? 1 : 0);
+  }
+});
+
+test('unrouted retries remain eligible once corrected and an urgency escalation gets through once', async () => {
+  const missing = { ALERT_ROUTES: JSON.stringify({ other: { email_to: 'other@demo.test' } }) };
+  assert.equal((await run(failure(), { envOverrides: missing })).status, 503);
+  assert.equal((await run(failure())).body.alerted, true);
+  const urgent = analyzedCall({ urgency: 'high', needs_staff_followup: false }, inbound);
+  assert.equal((await run(urgent)).body.alerted, true);
+  assert.equal((await run(urgent)).body.duplicate, true);
 });

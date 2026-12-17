@@ -4,8 +4,9 @@
 // - Only review notices leave the webhook. Verify the latest call in Retell.
 // - Alerts are routed by agent_id (ALERT_ROUTES env var), so one deployment can
 //   serve several businesses without business ids or numbers in code.
-// - Nothing here logs caller details; logs carry the call_id only.
+// - Logs and review notices exclude caller details and raw call IDs.
 
+import { createHmac } from 'node:crypto';
 import { verify } from 'retell-sdk';
 
 // Post-call analysis fields the Retell agents must define (see docs/retell-config-checklist.md).
@@ -26,6 +27,27 @@ const URGENCIES = ['low', 'normal', 'high'];
 const LANGUAGES = { en: 'English', english: 'English', ko: 'Korean', korean: 'Korean' };
 
 const MAX_FIELD = 60;
+
+// Technical failures can arrive before analysis, or without a follow-up flag.
+// A failed call authorizes a private review only, never contact with the caller.
+const FAILED_REASONS = new Set([
+  'concurrency_limit_reached', 'no_valid_payment', 'dial_busy', 'dial_failed',
+  'dial_no_answer', 'invalid_destination', 'telephony_provider_permission_denied',
+  'telephony_provider_unavailable', 'sip_routing_error', 'registered_call_timeout',
+]);
+
+function failedCall(call) {
+  const reason = clean(call.disconnection_reason).toLowerCase();
+  return ['error', 'not_connected'].includes(call.call_status)
+    || reason.startsWith('error_') || FAILED_REASONS.has(reason)
+    || toBool(call.call_analysis?.call_successful) === false;
+}
+
+function excludedSource(source) {
+  const { call_type: type, direction } = source ?? {};
+  return (type != null && !isUnfilledTemplate(type) && type !== 'phone_call')
+    || (direction != null && !isUnfilledTemplate(direction) && direction !== 'inbound');
+}
 
 /** Collapse whitespace, drop control characters and cap the length. */
 export function clean(value, max = MAX_FIELD) {
@@ -94,6 +116,7 @@ export function extractAlertFields(call = {}, data = pickAnalysisFields(call.cal
     needsFollowup: toBool(data.needs_staff_followup),
     urgency: oneOf(data.urgency, URGENCIES, ''),
     hasAnalysis: Object.keys(data).length > 0,
+    failed: failedCall(call),
   };
 }
 
@@ -103,7 +126,7 @@ export function extractAlertFields(call = {}, data = pickAnalysisFields(call.cal
  * than an extra alert. ALERT_ON_ALL_CALLS=true alerts on every analyzed call.
  */
 export function shouldAlert(fields, { alertOnAll = false } = {}) {
-  if (alertOnAll) return true;
+  if (alertOnAll || fields.failed || fields.urgency === 'high') return true;
   if (!fields.hasAnalysis) return true;
   if (fields.needsFollowup === true) return true;
   if (fields.needsFollowup === null) return true;
@@ -212,12 +235,14 @@ export async function sendAlert(route, text, { env = process.env, fetchImpl = gl
   const emailTo = asList(route.email_to).map((e) => String(e).trim()).filter((e) => EMAIL_RE.test(e));
   if (asList(route.email_to).length !== emailTo.length) console.error('ALERT_ROUTES has an invalid email_to address');
   if (emailTo.length) {
-    const idem = callId ? `retell-review-v2-${callId}` : '';
+    const idem = callId && env.RESEND_API_KEY
+      ? 'retell-review-v3-' + createHmac('sha256', env.RESEND_API_KEY).update(callId).digest('hex')
+      : '';
     jobs.push(() => sendEmail(fetchImpl, env, emailTo, text, idem));
   }
   const results = await Promise.allSettled(jobs.map((job) => job()));
   const failed = results.filter((r) => r.status === 'rejected');
-  for (const f of failed) console.error('Alert channel failed:', f.reason?.message);
+  if (failed.length) console.error('Alert channel failures:', failed.length);
   return { sent: results.length - failed.length, failed: failed.length };
 }
 
@@ -235,6 +260,7 @@ export async function verifySignature(rawBody, apiKey, signature) {
 // Retell retries a webhook that doesn't get a 2xx. Remember recent call ids so
 // a retry after a partial success doesn't alert twice from the same instance.
 const recent = new Map();
+const pending = new Map();
 const RECENT_MS = 15 * 60 * 1000;
 
 export function seenRecently(callId, now = Date.now()) {
@@ -250,6 +276,7 @@ export function markSeen(callId, now = Date.now()) {
 
 export function _resetSeen() {
   recent.clear();
+  pending.clear();
 }
 
 /**
@@ -262,9 +289,17 @@ export function _resetSeen() {
  */
 export function parsePayload(payload) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return { invalid: true };
+  // Keep legacy post-call functions with no direction/type. Explicit web or
+  // outbound metadata always wins, including on args-only functions.
+  if ([payload, payload.call, payload.args].some(excludedSource)) return { ignore: true };
   if (typeof payload.event === 'string') {
-    if (payload.event !== 'call_analyzed') return { ignore: true };
     const call = payload.call && typeof payload.call === 'object' ? payload.call : {};
+    if (payload.event === 'call_ended') {
+      if (call.call_type !== 'phone_call' || call.direction !== 'inbound' || !failedCall(call)) {
+        return { ignore: true };
+      }
+      if (!clean(call.call_id, 80)) return { invalid: true };
+    } else if (payload.event !== 'call_analyzed') return { ignore: true };
     return { call, data: pickAnalysisFields(call.call_analysis?.custom_analysis_data) };
   }
   if (payload.call && typeof payload.call === 'object') {
@@ -279,7 +314,10 @@ export function parsePayload(payload) {
   const data = pickAnalysisFields(payload);
   const callId = filled(payload.call_id);
   if (Object.keys(data).length === 0 && !callId) return { invalid: true };
-  const call = { call_id: callId, agent_id: filled(payload.agent_id) };
+  const call = {
+    call_id: callId, agent_id: filled(payload.agent_id),
+    call_status: filled(payload.call_status), disconnection_reason: filled(payload.disconnection_reason),
+  };
   return { call, data };
 }
 
@@ -305,7 +343,7 @@ export async function handleRetellWebhook({ rawBody, signature, env = process.en
   }
 
   const parsed = parsePayload(payload);
-  // call_started / call_ended / others: acknowledge and do nothing.
+  // Normal completions wait for analysis. Failed inbound calls can alert sooner.
   if (parsed.ignore) return { status: 204, body: null };
   if (parsed.invalid) return { status: 400, body: { error: 'Unrecognized payload' } };
 
@@ -313,29 +351,53 @@ export async function handleRetellWebhook({ rawBody, signature, env = process.en
   const alertOnAll = toBool(env.ALERT_ON_ALL_CALLS) === true;
   if (!shouldAlert(fields, { alertOnAll })) return { status: 200, body: { alerted: false } };
   // The private call record is authoritative. Allow urgent escalations through.
-  const alertKey = fields.callId && (fields.urgency === 'high' ? fields.callId + '-urgent' : fields.callId);
-  if (seenRecently(alertKey)) return { status: 200, body: { alerted: false, duplicate: true } };
+  const regular = fields.callId && 'review:' + fields.callId;
+  const urgent = fields.callId && 'urgent:' + fields.callId;
+  const alertKey = fields.urgency === 'high' ? urgent : regular;
+  const duplicate = { status: 200, body: { alerted: false, duplicate: true } };
+  if (seenRecently(alertKey)) return duplicate;
+  // Concurrent end + analysis deliveries on a warm instance share the result.
+  // A failed send must remain retryable for both requests.
+  const active = pending.get(alertKey) || pending.get(urgent);
+  if (active) {
+    const result = await active;
+    return result.body.alerted ? duplicate : result;
+  }
 
   const routes = parseRoutes(env.ALERT_ROUTES);
   if (Object.keys(routes).length === 0) return { status: 503, body: { alerted: false, reason: 'missing configuration' } };
   const route = routeFor(routes, fields.agentId);
   if (!route) {
-    console.error(`No alert route for agent ${fields.agentId || '(none)'}; call ${fields.callId}`);
-    return { status: 200, body: { alerted: false, reason: 'no route' } };
+    console.error('No alert route for this agent');
+    return { status: 503, body: { alerted: false, reason: 'no route' } };
   }
 
+  const delivery = deliverReview(route, fields, env, fetchImpl, alertKey);
+  if (alertKey) pending.set(alertKey, delivery);
+  try {
+    const result = await delivery;
+    if (result.body.alerted) {
+      markSeen(alertKey);
+      markSeen(regular); // A delayed failure event cannot downgrade an urgent alert.
+    }
+    return result;
+  } finally {
+    if (alertKey) pending.delete(alertKey);
+  }
+}
+
+async function deliverReview(route, fields, env, fetchImpl, alertKey) {
   const text = formatAlert(fields, route.business);
   const { sent, failed } = await sendAlert(route, text, { env, fetchImpl, callId: alertKey });
   if (sent === 0 && failed === 0) {
     // A config problem a retry can't fix (e.g. every email_to address is invalid).
-    console.error(`Alert route for agent ${fields.agentId || '(none)'} has no usable channel; call ${fields.callId}`);
+    console.error('Alert route has no usable channel');
     return { status: 503, body: { alerted: false, reason: 'no channel' } };
   }
   if (sent === 0) {
     // Nothing reached the desk: let Retell retry.
-    console.error(`Alert not delivered for call ${fields.callId} (${failed} channel(s) failed)`);
+    console.error('Alert not delivered');
     return { status: 502, body: { error: 'Alert delivery failed' } };
   }
-  markSeen(alertKey);
   return { status: 200, body: { alerted: true, sent, failed } };
 }
