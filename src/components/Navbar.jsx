@@ -67,7 +67,7 @@ const Navbar = ({ lang, setLang, t, currentPage, setCurrentPage }) => {
           <Logo />
         </button>
 
-        <div className="hidden items-center gap-7 md:flex">
+        <div className="hidden items-center gap-6 lg:flex">
           {primary.map((p) => (
             <button key={p.page} type="button" onClick={() => go(p.page)} className={linkClass(p.page)} aria-current={currentPage === p.page ? 'page' : undefined}>
               {p.label}
@@ -101,7 +101,8 @@ const Navbar = ({ lang, setLang, t, currentPage, setCurrentPage }) => {
           </div>
         </div>
 
-        <div className="hidden items-center gap-4 md:flex">
+        <div className="hidden items-center gap-4 lg:flex">
+          <a href="/login" className="text-sm font-semibold text-slate-700 hover:text-blue-600">{lang === 'ko' ? '로그인' : 'Log in'}</a>
           <button
             type="button"
             onClick={toggleLang}
@@ -116,7 +117,8 @@ const Navbar = ({ lang, setLang, t, currentPage, setCurrentPage }) => {
           </a>
         </div>
 
-        <div className="flex items-center gap-3 md:hidden">
+        <div className="flex items-center gap-3 lg:hidden">
+          <a href="/login" className="text-sm font-semibold text-slate-700 hover:text-blue-600">{lang === 'ko' ? '로그인' : 'Log in'}</a>
           <button
             type="button"
             onClick={toggleLang}
@@ -132,7 +134,7 @@ const Navbar = ({ lang, setLang, t, currentPage, setCurrentPage }) => {
       </nav>
 
       {mobileOpen && (
-        <div className="border-t border-slate-100 bg-white px-5 pb-6 pt-2 md:hidden">
+        <div className="border-t border-slate-100 bg-white px-5 pb-6 pt-2 lg:hidden">
           <div className="flex flex-col">
             {[...primary, ...more].map(({ page, label }) => (
               <button

@@ -5,11 +5,13 @@ import Retell from 'retell-sdk';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import retellWebhook from './api/retell-webhook.js';
+import portal from './api/portal.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 const app = express();
+app.all('/api/portal', express.json({limit:'48kb'}), portal);
 app.use(cors());
 
 // Retell's webhook signature is computed over the raw body, so this route must

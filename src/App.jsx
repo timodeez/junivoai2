@@ -11,6 +11,7 @@ const ProductPage = lazy(() => import('./pages/ProductPage.jsx'));
 const SolutionsPage = lazy(() => import('./pages/SolutionsPage.jsx'));
 const PricingPage = lazy(() => import('./pages/PricingPage.jsx'));
 const LegalPage = lazy(() => import('./pages/LegalPage.jsx'));
+const Portal = lazy(() => import('./pages/Portal.jsx'));
 
 const initialLang = () => {
   // ?lang=ko / ?lang=en wins, so Korean links can be shared directly.
@@ -53,6 +54,10 @@ const App = () => {
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
+
+  if (currentPage === 'login' || currentPage === 'dashboard') {
+    return <Suspense fallback={<div className="min-h-screen bg-slate-50" />}><Portal lang={lang} setLang={setLang} /></Suspense>;
+  }
 
   const renderPage = () => {
     switch (currentPage) {
