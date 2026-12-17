@@ -1,0 +1,172 @@
+// Server-only. No free text, provider identifiers, costs or contact details cross
+// this boundary. POST is Retell's read-only listing method for both v3 routes.
+// https://docs.retellai.com/api-references/list-calls
+// https://docs.retellai.com/api-references/list-chats
+import { createHmac } from 'node:crypto';
+
+const WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+const MAX_PAGES = 6;
+const PAGE_SIZE = 50;
+const VALID_ID = /^[A-Za-z0-9_-]{1,160}$/;
+const FAILED_REASONS = new Set([
+  'concurrency_limit_reached', 'no_concurrency_fallback', 'no_valid_payment',
+  'credit_exhausted', 'budget_reached', 'dial_busy', 'dial_failed', 'dial_no_answer',
+  'invalid_destination', 'telephony_provider_permission_denied',
+  'telephony_provider_unavailable', 'sip_routing_error', 'network_blocked',
+  'registered_call_timeout', 'transfer_cancelled',
+]);
+
+function text(value) {
+  return typeof value === 'string' ? value.trim().toLowerCase() : '';
+}
+
+function flag(value) {
+  if (value === true || ['true', 'yes', '1'].includes(text(value))) return true;
+  if (value === false || ['false', 'no', '0'].includes(text(value))) return false;
+  return undefined;
+}
+
+function isTest(row) {
+  const nonLive = /(?:^|[^a-z])(test(?:ing)?|demo|simulat(?:ion|ed)|sandbox|preview|staging|dev|development|qa|draft)(?:$|[^a-z])/;
+  for (const entry of [row, row.metadata, row.custom_attributes, row.retell_llm_dynamic_variables]) {
+    if (!entry || typeof entry !== 'object') continue;
+    if (['test', 'is_test', 'test_call', 'test_chat', 'is_test_call', 'is_test_chat',
+      'is_simulation', 'simulation', 'is_demo'].some(k => flag(entry[k]) === true || entry[k] === 1)) return true;
+    if (['agent_tag', 'source', 'environment', 'mode', 'type', 'origin'].some(k => nonLive.test(text(entry[k])))) return true;
+    if (entry.simulation_id || entry.test_case_id || entry.test_run_id) return true;
+  }
+  return false;
+}
+
+function language(raw, fallback) {
+  const lang = text(raw);
+  if (['en', 'en-us', 'english', '영어'].includes(lang)) return 'EN';
+  if (['ko', 'ko-kr', 'kr', 'korean', '한국어'].includes(lang)) return 'KO';
+  return fallback;
+}
+
+function outcome(row, voice, fallback) {
+  const analysis = voice ? row.call_analysis : row.chat_analysis;
+  const fields = analysis?.custom_analysis_data || {};
+  const followUp = flag(fields.needs_staff_followup);
+  const status = voice ? row.call_status : row.chat_status;
+  const disconnect = text(row.disconnection_reason);
+  const failed = ['error', 'not_connected'].includes(status)
+    || disconnect.startsWith('error_') || FAILED_REASONS.has(disconnect)
+    || flag(voice ? analysis?.call_successful : analysis?.chat_successful) === false;
+  // On these phone agents the sole allowed SMS action is a booking link.
+  // Do not infer a booking, completed visit or even a click from a sent link.
+  const link = flag(fields.booking_link_sent) === true
+    || (voice && fields.booking_link_sent == null && flag(fields.sms_sent) === true);
+  const staff = flag(fields.staff_requested) === true || flag(fields.callback_requested) === true
+    || disconnect === 'user_requested_callback' || row.is_escalated === true;
+  let reason = link ? 'Booking link' : 'Inquiry';
+  if (followUp === true || (voice && followUp == null && !['registered', 'ongoing'].includes(status))) reason = 'Review';
+  if (staff) reason = 'Staff requested';
+  if (failed) reason = 'Failed';
+  if (text(fields.urgency) === 'high' || text(fields.urgency) === 'urgent') reason = 'Urgent';
+  return {
+    lang: language(fields.language, fallback), reason,
+    review: !['Inquiry', 'Booking link'].includes(reason), link,
+  };
+}
+
+function classify(row, channel, ids, start, now, secret) {
+  const voice = channel === 'Call';
+  if (!row || typeof row !== 'object') return { incomplete: true };
+  if (!ids.includes(row.agent_id) || isTest(row)) return null;
+  if (voice) {
+    if (row.call_type !== 'phone_call' || row.direction !== 'inbound') return null;
+  } else {
+    if (row.chat_type !== 'sms_chat' || (row.direction != null && row.direction !== 'inbound')) return null;
+    // v3 permits inbound filtering but ChatResponse can omit direction.
+    // Require an initiating user role as independent evidence in that case.
+    if (row.direction == null) {
+      const messages = row.message_with_tool_calls;
+      if (!Array.isArray(messages)) return { incomplete: true };
+      const first = messages.find(m => ['user', 'agent', 'transfer_target', 'sms'].includes(m?.role));
+      if (!first) return { incomplete: true };
+      if (first.role !== 'user') return null;
+    }
+  }
+  const at = row.start_timestamp;
+  const raw = voice ? row.call_id : row.chat_id;
+  if (!Number.isSafeInteger(at) || typeof raw !== 'string' || !VALID_ID.test(raw)) return { incomplete: true };
+  if (at < start || at > now) return null;
+  const id = 'r_' + createHmac('sha256', secret)
+    .update('portal-feed/v1/' + channel + '/' + row.agent_id + '/' + raw).digest('hex').slice(0, 24);
+  const fallback = voice ? (row.agent_id === ids[0] ? 'EN' : 'KO') : '—';
+  return { id, at, channel, ...outcome(row, voice, fallback) };
+}
+
+const inList = value => ({ type: 'enum', op: 'in', value: [value] });
+
+async function readChannel({ channel, ids, now, token, secret, fetchImpl }) {
+  const items = new Map();
+  let ok = false;
+  let partial = false;
+  const result = () => ({ items: [...items.values()], status: { ok, partial } });
+  if (!Number.isSafeInteger(now) || now <= 0 || !token || /\s/.test(token)
+      || typeof secret !== 'string' || secret.trim().length < 32 || secret === token
+      || !ids.length || ids.some(id => !VALID_ID.test(id)) || new Set(ids).size !== ids.length) return result();
+
+  const voice = channel === 'Call';
+  if (voice && ids.length > 2) return result();
+  const start = now - WINDOW_MS;
+  const endpoint = voice ? 'https://api.retellai.com/v3/list-calls' : 'https://api.retellai.com/v3/list-chats';
+  const filter_criteria = {
+    agent: ids.map(agent_id => ({ agent_id })),
+    direction: inList('inbound'),
+    [voice ? 'call_type' : 'chat_type']: inList(voice ? 'phone_call' : 'sms_chat'),
+    start_timestamp: { type: 'range', op: 'bt', value: [start, now] },
+  };
+  const cursors = new Set();
+  let cursor;
+  try {
+    const signal = AbortSignal.timeout(7000);
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const response = await fetchImpl(endpoint, {
+        method: 'POST', cache: 'no-store', redirect: 'error', signal,
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filter_criteria, sort_order: 'descending', limit: PAGE_SIZE,
+          ...(cursor ? { pagination_key: cursor } : {}) }),
+      });
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      if (!Array.isArray(data?.items) || typeof data.has_more !== 'boolean') throw new Error();
+      ok = true;
+      if (voice && ids.length !== 2) partial = true;
+      for (const row of data.items) {
+        const item = classify(row, channel, ids, start, now, secret);
+        if (item?.incomplete) partial = true;
+        else if (item && !items.has(item.id)) items.set(item.id, item);
+      }
+      if (!data.has_more) return result();
+      cursor = data.pagination_key;
+      if (typeof cursor !== 'string' || !cursor || cursor.length > 4096 || cursors.has(cursor)) break;
+      cursors.add(cursor);
+    }
+    partial = true;
+  } catch {
+    // Do not log, return, or rethrow provider responses or credential errors.
+    partial = ok;
+  }
+  return result();
+}
+
+export async function loadFeed({ env = process.env, fetchImpl = fetch, now = Date.now() } = {}) {
+  const shared = {
+    now, fetchImpl, secret: env.PORTAL_SECRET,
+    token: typeof env.SECRET_API_KEY_RETELL === 'string' ? env.SECRET_API_KEY_RETELL.trim() : '',
+  };
+  const voice = String(env.PORTAL_VOICE_IDS ?? '').split(',').map(s => s.trim());
+  const sms = String(env.PORTAL_SMS_ID ?? '').trim();
+  const [calls, chats] = await Promise.all([
+    readChannel({ ...shared, channel: 'Call', ids: voice }),
+    readChannel({ ...shared, channel: 'SMS', ids: [sms] }),
+  ]);
+  return {
+    items: [...calls.items, ...chats.items].sort((a, b) => b.at - a.at || a.id.localeCompare(b.id)),
+    sources: { Call: calls.status, SMS: chats.status },
+  };
+}

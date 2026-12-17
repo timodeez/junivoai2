@@ -1,4 +1,19 @@
 {
+  "redirects": [
+    { "source": "/dashboard", "missing": [{"type":"cookie","key":"__Host-jv-session"}], "destination": "/login", "permanent": false }
+  ],
+  "headers": [
+    {
+      "source": "/(login|dashboard|api/portal)",
+      "headers": [
+        {"key":"Cache-Control","value":"private, no-store, max-age=0"},
+        {"key":"X-Robots-Tag","value":"noindex, nofollow"},
+        {"key":"Referrer-Policy","value":"no-referrer"},
+        {"key":"X-Content-Type-Options","value":"nosniff"},
+        {"key":"Content-Security-Policy","value":"default-src 'self'; connect-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"}
+      ]
+    }
+  ],
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/$1" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }
