@@ -95,7 +95,8 @@ function classify(row, channel, ids, start, now, secret) {
   if (at < start || at > now) return null;
   const id = 'r_' + createHmac('sha256', secret)
     .update('portal-feed/v1/' + channel + '/' + row.agent_id + '/' + raw).digest('hex').slice(0, 24);
-  const fallback = voice ? (row.agent_id === ids[0] ? 'EN' : 'KO') : '—';
+  // Match the dashboard's Unknown option and manually logged inquiries.
+  const fallback = voice ? (row.agent_id === ids[0] ? 'EN' : 'KO') : '-';
   return { id, at, channel, ...outcome(row, voice, fallback) };
 }
 

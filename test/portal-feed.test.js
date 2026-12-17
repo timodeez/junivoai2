@@ -71,7 +71,7 @@ test('strict output shape and HMAC scope, no pass-through of untrusted metadata'
     assert.deepEqual(Object.keys(item).sort(), ['at', 'channel', 'id', 'lang', 'link', 'reason', 'review']);
     assert.match(item.id, /^r_[a-f0-9]{24}$/);
     assert.equal(item.reason, 'Inquiry');
-    assert.equal(item.lang, item.channel === 'Call' ? 'EN' : '—');
+    assert.equal(item.lang, item.channel === 'Call' ? 'EN' : '-');
   }
   assert.notEqual(result.items[0].id, result.items[1].id);
   const rotated = await read({ ...fixture(), settings: { ...env, PORTAL_SECRET: 'x'.repeat(48) } });
@@ -92,8 +92,16 @@ test('reject other agents, test rows, web, outbound, future and stale sessions l
       sms(13, {}, { message_with_tool_calls: [{ role: 'agent' }, { role: 'user' }] }),
       sms(14, {}, { direction: 'inbound', message_with_tool_calls: undefined })])],
   });
-  assert.deepEqual(result.items.map(x => [x.channel, x.at, x.lang]), [['SMS', now - 14, '—'], ['Call', start, 'KO']]);
+  assert.deepEqual(result.items.map(x => [x.channel, x.at, x.lang]), [['SMS', now - 14, '-'], ['Call', start, 'KO']]);
   assert.deepEqual(result.sources, { Call: good, SMS: good });
+});
+
+test('Unknown language selects only SMS without a recognized language', async () => {
+  const { result } = await read({ chats: [page([
+    sms(1), sms(2, { language: 'unrecognized' }), sms(3, { language: 'Korean' }), sms(4, { language: 'en-US' }),
+  ])] });
+  assert.deepEqual(result.items.filter(row => row.lang === '-').map(row => row.at), [now - 1, now - 2]);
+  assert.deepEqual(result.items.map(row => row.lang), ['-', '-', 'KO', 'EN']);
 });
 
 test('triage distinguishes escalation, review, failure and confirmed link flags', async () => {
