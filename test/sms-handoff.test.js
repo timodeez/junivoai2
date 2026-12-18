@@ -29,7 +29,7 @@ const args = { consent: true, method: 'text' };
 const request = { name: 'request_staff_followup', chat: live, args };
 const minimal = { ...request, chat: { chat_id: CHAT } };
 const choose = (method, ...messages) => ({
-  ...request, args: { consent: true, method }, chat: { ...live, message_with_tool_calls: messages },
+  ...request, args: { consent: true, reply_method: method }, chat: { ...live, message_with_tool_calls: messages },
 });
 
 // All network calls are captured in memory, including failures. No real secrets or contacts.
@@ -83,6 +83,39 @@ test('only the exact function, explicit boolean consent and one allowed method c
   for (const payload of [args, { ...request, event: 'chat_analyzed' }, { ...request, name: 'other_tool' },
     { ...request, event_type: 'chat_transfer_requested' }, { ...request, call: live }, { ...request, chat: null }]) {
     rejected(await run(payload));
+  }
+});
+
+test('new input and legacy input have identical outputs and retry keys, including pending calls', async () => {
+  for (const method of ['text', 'call']) {
+    const results = [];
+    for (const field of ['reply_method', 'method']) {
+      const input = { [field]: method, consent: true };
+      const pending = { role: 'tool_call_invocation', name: request.name, arguments: JSON.stringify(input) };
+      const r = await run({ ...choose(method, user(method), pending), args: input });
+      assert.deepEqual(r.body, { accepted: true, method });
+      assert.deepEqual(r.calls.map(c => c.url), [MAIL]);
+      results.push(r.calls[0].init.headers['Idempotency-Key']);
+    }
+    assert.equal(results[0], results[1]);
+  }
+});
+
+test('reject unsigned context, validation probes and mixed or malformed input fields', async () => {
+  for (const consent of [true, false]) {
+    const probe = { reply_method: 'text', consent };
+    for (const payload of [probe, { args: probe }, { name: request.name, args: probe }]) rejected(await run(payload));
+  }
+  for (const input of [
+    { reply_method: 'call', method: 'text', consent: true },
+    { reply_method: 'text', method: 'text', consent: true },
+    { reply_method: 'text', consent: false }, { reply_method: 'text', consent: 1 },
+    { reply_method: 'text', consent: true, extra: true }, { reply_method: 'email', consent: true },
+    { reply_method: ['text'], consent: true }, { reply_method: 'text' },
+  ]) {
+    rejected(await run({ ...request, args: input }));
+    const pending = { role: 'tool_call_invocation', name: request.name, arguments: JSON.stringify(input) };
+    rejected(await run(choose('text', user('TEXT'), pending)));
   }
 });
 

@@ -162,6 +162,22 @@ test('a guessed tool choice, a later withdrawal or a rejection cannot display a 
   assert.doesNotMatch(JSON.stringify(feed), /STOP|please|call me/);
 });
 
+test('SMS dashboard verifies reply_method inputs, excludes mixed fields and accepts historical method alone', async () => {
+  const rows = [
+    { reply_method: 'text', consent: true }, { method: 'text', consent: true },
+    { reply_method: 'text', method: 'text', consent: true }, { reply_method: 'call', consent: true },
+    { reply_method: 'text', consent: false },
+  ].map((args, i) => sms(i + 15, {}, { message_with_tool_calls: [
+    { role: 'user', content: '문자', created_timestamp: now - 5 },
+    { role: 'tool_call_invocation', name: 'request_staff_followup', tool_call_id: 't',
+      created_timestamp: now - 2, arguments: JSON.stringify(args) },
+    { role: 'tool_call_result', tool_call_id: 't', content: '{"accepted":true,"method":"text"}' },
+  ] }));
+  const { result } = await read({ chats: [page(rows)] });
+  assert.deepEqual(result.items.map(row => row.reason),
+    ['Text requested', 'Text requested', 'Inquiry', 'Inquiry', 'Inquiry']);
+});
+
 test('only a real handoff event timestamp can reopen a thread', async () => {
   const event = { role: 'tool_call_invocation', name: 'request_staff_followup', created_timestamp: now - 3 };
   const rows = [event, { ...event, role: 'user' }, { ...event, created_timestamp: now + 1 },

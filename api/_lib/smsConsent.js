@@ -43,6 +43,17 @@ function selection(value) {
   return choices.get(text.replace(/^please,? /, '').replace(/,? please$/, ''));
 }
 
+// Retell reserves "method" in its function tester. Use reply_method for new
+// invocations and accept the original field alone for existing versions.
+export function handoffMethod(args) {
+  if (!args || typeof args !== 'object' || Array.isArray(args) || Object.keys(args).length !== 2
+      || !Object.hasOwn(args, 'consent') || args.consent !== true) return null;
+  const current = Object.hasOwn(args, 'reply_method');
+  if (current === Object.hasOwn(args, 'method')) return null;
+  const method = current ? args.reply_method : args.method;
+  return ['text', 'call'].includes(method) ? method : null;
+}
+
 // Both live handling and historical display must use the user's own turn.
 // At most one matching in-progress invocation may follow that message.
 export function handoffTurn(messages, at) {
@@ -60,8 +71,8 @@ export function handoffTurn(messages, at) {
   if (!method) return null;
   if (pending?.arguments != null) {
     try {
-      const args = JSON.parse(pending.arguments);
-      if (method !== 'clarify' && (args?.consent !== true || args.method !== method)) return null;
+      const requested = handoffMethod(JSON.parse(pending.arguments));
+      if (!requested || (method !== 'clarify' && requested !== method)) return null;
     } catch { return null; }
   }
   // Never override a prior stop instruction in the same thread.
