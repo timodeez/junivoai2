@@ -75,7 +75,21 @@ export function applyChange(previous, change, config, now = Date.now()) {
     const { id } = change;
     check(typeof id === 'string' && /^[rm]_[0-9a-f]{24}$/.test(id));
     if (id.startsWith('m_')) check(previous.manual.some(row => row.id === id));
+    if (id.startsWith('r_') && resolved) status.resolvedAt = now;
     next.updates = { ...previous.updates, [id]: status };
   }
   return next;
+}
+
+// A later handoff on an existing conversation reopens follow-up without
+// resetting its campaign, stage or collected revenue.
+export function currentUpdates(updates, items) {
+  const result = { ...updates };
+  for (const item of items) {
+    const saved = result[item.id];
+    if (saved?.resolved && item.requestedAt > (saved.resolvedAt ?? 0)) {
+      result[item.id] = { ...saved, resolved: false };
+    }
+  }
+  return result;
 }

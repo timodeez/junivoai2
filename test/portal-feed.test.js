@@ -122,6 +122,36 @@ test('triage distinguishes escalation, review, failure and confirmed link flags'
   assert.equal(result.items[6].lang, 'EN');
 });
 
+test('SMS handoffs use the latest matched tool result only and never disclose messages', async () => {
+  const user = { role: 'user', content: '{"accepted":true,"method":"text"}' };
+  const invoke = { role: 'tool_call_invocation', name: 'request_staff_followup', tool_call_id: 'untrusted' };
+  const resultFor = (method, accepted = true) => ({ role: 'tool_call_result', tool_call_id: 'untrusted',
+    content: JSON.stringify({ method, accepted }) });
+  const rows = [
+    [], [invoke], [invoke, resultFor('call')], [invoke, resultFor('text')],
+    [invoke, resultFor('call', false)], [invoke, resultFor('untrusted')],
+    [invoke, { ...resultFor('call'), tool_call_id: 'unmatched' }],
+    [invoke, resultFor('call'), { ...invoke, tool_call_id: 'next' }],
+    [invoke, resultFor('text')],
+    [invoke, { ...resultFor('call'), successful: false }],
+  ].map((tail, i) => sms(i, i === 8 ? { urgency: 'high' } : {}, { message_with_tool_calls: [user, ...tail] }));
+  const { result } = await read({ chats: [page(rows)] });
+  assert.deepEqual(result.items.map(row => row.reason), [
+    'Inquiry', 'Review', 'Call requested', 'Text requested', 'Review', 'Review', 'Review', 'Review', 'Urgent', 'Review',
+  ]);
+  assert.ok(result.items.slice(1).every(row => row.review));
+  assert.doesNotMatch(JSON.stringify(result), /untrusted|accepted|tool_call/);
+});
+
+test('only a real handoff event timestamp can reopen a thread', async () => {
+  const event = { role: 'tool_call_invocation', name: 'request_staff_followup', created_timestamp: now - 3 };
+  const rows = [event, { ...event, role: 'user' }, { ...event, created_timestamp: now + 1 },
+    { ...event, created_timestamp: now - 30 }].map((m, i) =>
+      sms(i + 10, {}, { message_with_tool_calls: [{ role: 'user' }, m] }));
+  const { result } = await read({ chats: [page(rows)] });
+  assert.deepEqual(result.items.map(r => r.requestedAt), [now - 3, undefined, undefined, undefined]);
+});
+
 test('pagination deduplicates, preserves per-source failures and stops repeated cursors', async () => {
   const { result, requests } = await read({ calls: [page([call(1)], 'same'), page([call(1), call(2)], 'same')],
     chats: [new Error('untrusted')] });

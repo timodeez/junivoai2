@@ -1,7 +1,7 @@
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { loadFeed } from './_lib/portalFeed.js';
 import { createStore } from './_lib/portalStore.js';
-import { emptyRecords, applyChange } from './_lib/portalRecords.js';
+import { emptyRecords, applyChange, currentUpdates } from './_lib/portalRecords.js';
 
 const CHALLENGE = '__Host-jv-challenge';
 const SESSION = '__Host-jv-session';
@@ -147,7 +147,8 @@ export function makePortal({env=process.env, store, fetchImpl=fetch, now=Date.no
         if (action==='session') return profile(session.expires);
         if (action==='data') {
           const [activity,record] = await Promise.all([feed({env,fetchImpl,now:time}),db.read('desk')]);
-          return ok({...activity,...(record.data||emptyRecords()),asOf:time});
+          const saved = record.data || emptyRecords();
+          return ok({...activity,...saved,updates:currentUpdates(saved.updates,activity.items),asOf:time});
         }
         if (action==='save') {
           const record = await db.read('desk');
