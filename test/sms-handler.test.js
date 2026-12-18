@@ -44,7 +44,8 @@ test('signed bilingual SMS goes through the HTTP handler and into review without
   for (const method of ['text', 'call']) {
     const content = method === 'text' ? '문자로 답변 부탁드려요' : 'Please call me back';
     const chat = { chat_type: 'sms_chat', chat_status: 'ongoing', agent_id: 'messages',
-      start_timestamp: now - 5000, chat_id: 'internal_' + method, message_with_tool_calls: [{ role: 'user', content }] };
+      start_timestamp: now - 5000, chat_id: 'internal_' + method,
+      message_with_tool_calls: [{ role: 'user', content, created_timestamp: now - 2000 }] };
     const tool = { name: 'request_staff_followup', args: { method, consent: true } };
     const raw = JSON.stringify({ chat, ...tool });
     const bytes = Buffer.from(raw);

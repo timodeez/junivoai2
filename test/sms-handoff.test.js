@@ -19,13 +19,18 @@ const ENV = {
     [SMS]: { email_to: 'other@example.test' },
   }),
 };
+const user = (content, created_timestamp = Date.now()) => ({ role: 'user', content, created_timestamp });
 const live = {
+  message_with_tool_calls: [user('TEXT')],
   chat_id: CHAT, agent_id: SMS, chat_type: 'sms_chat', chat_status: 'ongoing', direction: 'inbound',
   transcript: 'TestName, private medical details, +15555550129', metadata: { email: 'sender@example.test' },
 };
 const args = { consent: true, method: 'text' };
 const request = { name: 'request_staff_followup', chat: live, args };
 const minimal = { ...request, chat: { chat_id: CHAT } };
+const choose = (method, ...messages) => ({
+  ...request, args: { consent: true, method }, chat: { ...live, message_with_tool_calls: messages },
+});
 
 // All network calls are captured in memory, including failures. No real secrets or contacts.
 async function run(payload = request, options = {}) {
@@ -83,7 +88,7 @@ test('only the exact function, explicit boolean consent and one allowed method c
 
 test('signed live SMS accepts text or call and only emails the configured first voice desk', async () => {
   for (const method of ['call', 'text']) {
-    const { body, status, calls } = await run({ ...request, args: { ...args, method } });
+    const { body, status, calls } = await run(choose(method, user(method)));
     assert.equal(status, 200);
     assert.deepEqual(body, { accepted: true, method });
     assert.deepEqual(calls.map(c => c.url), [MAIL]);
@@ -102,6 +107,76 @@ test('signed live SMS accepts text or call and only emails the configured first 
   }
 });
 
+test('only an exact English or Korean channel choice matches the requested method', async () => {
+  for (const [method, examples] of Object.entries({
+    text: ['TEXT', 'text please', 'Please text me here.', 'Can your staff text me here?', '문자', '문자로 부탁드려요',
+      '문자로 답변 부탁드려요', '문자 주세요!'],
+    call: ['CALL', 'call me back', 'Please call me', 'Could your team call me back?', '전화', '전화 주세요',
+      '전화로 부탁드려요', '전화주세요.'],
+  })) {
+    for (const content of examples) {
+      const yes = await run(choose(method, user(content)));
+      assert.deepEqual(yes.body, { accepted: true, method });
+      assert.deepEqual(yes.calls.map(c => c.url), [MAIL]);
+      rejected(await run(choose(method === 'text' ? 'call' : 'text', user(content))));
+    }
+  }
+});
+
+test('a vague affirmative or both methods never contacts staff even with two tool invocations', async () => {
+  for (const answer of ['Yes please', 'Yes, please!', 'both', 'either', 'text or call', 'call and text', '네', '둘 다']) {
+    for (const method of ['call', 'text']) {
+      const latest = user(answer);
+      const result = await run(choose(method, user('hello'), { role: 'agent', content: 'Text or call?' }, latest));
+      assert.deepEqual(result.body, { accepted: false, clarify: true });
+      assert.deepEqual(result.calls, []);
+    }
+  }
+});
+
+test('refusals, withdrawn consent, booking and unrelated requests cannot authorize a review', async () => {
+  for (const text of ['no', 'stop', 'do not call me', 'cancel', 'never mind', 'no texts please',
+    'call my friend', 'text me the link', 'can you text me a booking link?', 'Please call me +15555550000',
+    'Tell them I said "text"', 'do not text me', '아니요', '연락하지 마세요', '예약 링크 문자 주세요',
+    '전화 말고 문자', 'STOP\nTEXT', '문자 보내지 마세요', 'I want to keep chatting', 'text me about the calendar',
+    'don’t call', '전화나 문자 하지 마세요', 'I can’t breathe, please call me', '', null, 0]) {
+    for (const method of ['call', 'text']) rejected(await run(choose(method, user(method), user(text))));
+  }
+  for (const stop of ['STOP', 'Please stop texting me', 'opt out', '문자 보내지 마세요']) {
+    rejected(await run(choose('call', user(stop), user('CALL'))));
+  }
+});
+
+test('require a fresh user turn, tolerating only the matching pending function', async () => {
+  const time = Date.now();
+  const valid = user('text', time);
+  const pending = { role: 'tool_call_invocation', name: request.name, arguments: JSON.stringify(args),
+    created_timestamp: time };
+  for (const history of [
+    [], [{ role: 'user', content: 'text' }], [user('text', time - 125000)], [user('text', time + 10000)],
+    [user('STOP', time + 1), valid], [valid, { role: 'agent', content: 'text' }],
+    [valid, { role: 'tool_call_result' }], [valid, { role: 'transfer_target' }],
+    [valid, { ...pending, name: 'different' }], [valid, { ...pending, created_timestamp: time - 30 }],
+    [valid, { ...pending, arguments: '{"method":"call","consent":true}' }],
+    [valid, { ...pending, arguments: '{"method":"text","consent":false}' }], [valid, pending, pending],
+  ]) rejected(await run(choose('text', ...history)));
+  assert.equal((await run(choose('text', valid, pending))).body.accepted, true);
+  assert.equal((await run(choose('text', valid, { role: 'node_transition' }, pending))).body.accepted, true);
+});
+
+test('verify missing signed history against Get Chat and never replace conflicting signed turns', async () => {
+  const msg = user('text');
+  const partial = { ...request, chat: { ...live, message_with_tool_calls: undefined } };
+  for (const history of [undefined, [], [user('call')], [msg, user('cancel')], [msg, { role: 'agent' }]]) {
+    rejected(await run(partial, { provider: { ...live, message_with_tool_calls: history } }), [LOOKUP]);
+  }
+  assert.equal((await run(partial)).body.accepted, true);
+  const signed = { ...minimal, chat: { chat_id: CHAT, message_with_tool_calls: [msg] } };
+  for (const changed of [user('call'), user('text', msg.created_timestamp - 500), { ...msg, message_id: 'later' }]) {
+    rejected(await run(signed, { provider: { ...live, message_with_tool_calls: [changed] } }), [LOOKUP]);
+  }
+});
+
 test('same request has a stable opaque Resend key across retries, including concurrent invocation', async () => {
   const key = result => result.calls.at(-1).init.headers['Idempotency-Key'];
   const [a, b] = await Promise.all([run(), run()]);
@@ -109,7 +184,7 @@ test('same request has a stable opaque Resend key across retries, including conc
   assert.equal(key(a), key(b));
   assert.equal(key(a), key(await run(minimal)));
   assert.notEqual(key(a), key(await run({ ...request, chat: { ...live, chat_id: 'chat_another' } })));
-  assert.notEqual(key(a), key(await run({ ...request, args: { ...args, method: 'call' } })));
+  assert.notEqual(key(a), key(await run(choose('call', user('call me back')))));
 });
 
 test('missing SMS evidence in either wrapper requires a private, authenticated, uncached lookup', async () => {
@@ -154,7 +229,7 @@ test('rejects non-live, non-SMS or mismatched agent sources in either signed or 
 
 test('when direction is omitted, only a user-initiated SMS qualifies', async () => {
   const row = { ...live, direction: undefined };
-  const provider = { ...row, message_with_tool_calls: [{ role: 'node_transition' }, { role: 'user' }, { role: 'agent' }] };
+  const provider = { ...row, message_with_tool_calls: [{ role: 'node_transition' }, user('TEXT')] };
   assert.equal((await run(minimal, { provider })).body.accepted, true);
   assert.equal((await run({ ...request, chat: provider })).body.accepted, true);
   for (const messages of [undefined, [], {}, [{ role: 'agent' }, { role: 'user' }], [{ role: 'transfer_target' }]]) {

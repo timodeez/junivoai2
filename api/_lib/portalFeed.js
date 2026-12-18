@@ -3,6 +3,7 @@
 // https://docs.retellai.com/api-references/list-calls
 // https://docs.retellai.com/api-references/list-chats
 import { createHmac } from 'node:crypto';
+import { handoffTurn } from './smsConsent.js';
 
 const WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_PAGES = 6;
@@ -53,12 +54,16 @@ function handoffReason(messages) {
     m?.role === 'tool_call_invocation' && m.name === 'request_staff_followup');
   if (index < 0) return null;
   const id = messages[index].tool_call_id;
+  const turn = handoffTurn(messages.slice(0, index + 1), messages[index].created_timestamp);
+  if (!turn || turn.method === 'clarify') return null;
+  if (messages.slice(index + 1).some(m => m?.role === 'user')) return 'Review';
   if (typeof id !== 'string' || !id) return 'Review';
   const result = messages.slice(index + 1).find(m =>
     m?.role === 'tool_call_result' && m.tool_call_id === id);
   if (result?.successful === false) return 'Review';
   try {
     const data = JSON.parse(result?.content);
+    if (data?.method !== turn.method) return 'Review';
     if (data?.accepted === true && data.method === 'call') return 'Call requested';
     if (data?.accepted === true && data.method === 'text') return 'Text requested';
   } catch { /* Missing, timed out or malformed. */ }

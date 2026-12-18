@@ -124,7 +124,8 @@ test('triage distinguishes escalation, review, failure and confirmed link flags'
 
 test('SMS handoffs use the latest matched tool result only and never disclose messages', async () => {
   const user = { role: 'user', content: '{"accepted":true,"method":"text"}' };
-  const invoke = { role: 'tool_call_invocation', name: 'request_staff_followup', tool_call_id: 'untrusted' };
+  const invoke = { role: 'tool_call_invocation', name: 'request_staff_followup', tool_call_id: 'untrusted',
+    created_timestamp: now };
   const resultFor = (method, accepted = true) => ({ role: 'tool_call_result', tool_call_id: 'untrusted',
     content: JSON.stringify({ method, accepted }) });
   const rows = [
@@ -134,20 +135,38 @@ test('SMS handoffs use the latest matched tool result only and never disclose me
     [invoke, resultFor('call'), { ...invoke, tool_call_id: 'next' }],
     [invoke, resultFor('text')],
     [invoke, { ...resultFor('call'), successful: false }],
-  ].map((tail, i) => sms(i, i === 8 ? { urgency: 'high' } : {}, { message_with_tool_calls: [user, ...tail] }));
+  ].map((tail, i) => sms(i, i === 8 ? { urgency: 'high' } : {}, { message_with_tool_calls: [
+    user, { role: 'user', created_timestamp: now - 1, content: i === 3 ? '문자' : 'CALL' }, ...tail] }));
   const { result } = await read({ chats: [page(rows)] });
   assert.deepEqual(result.items.map(row => row.reason), [
-    'Inquiry', 'Review', 'Call requested', 'Text requested', 'Review', 'Review', 'Review', 'Review', 'Urgent', 'Review',
+    'Inquiry', 'Review', 'Call requested', 'Text requested', 'Review', 'Review', 'Review', 'Inquiry', 'Urgent', 'Review',
   ]);
-  assert.ok(result.items.slice(1).every(row => row.review));
+  assert.ok(result.items.every(row => row.review === (row.reason !== 'Inquiry')));
   assert.doesNotMatch(JSON.stringify(result), /untrusted|accepted|tool_call/);
+});
+
+test('a guessed tool choice, a later withdrawal or a rejection cannot display a contact request', async () => {
+  const user = content => ({ role: 'user', content, created_timestamp: now - 5 });
+  const invoke = { role: 'tool_call_invocation', name: 'request_staff_followup', tool_call_id: 'test',
+    created_timestamp: now - 2 };
+  const result = { role: 'tool_call_result', tool_call_id: 'test', content: '{"accepted":true,"method":"call"}' };
+  const rows = [
+    [user('yes please'), invoke, result], [user('text'), invoke, result], [user('both'), invoke, result],
+    [user('call'), invoke, { ...result, content: '{"accepted":false,"clarify":true}' }],
+    [user('call'), invoke, result, user('STOP')], [user('do not call me'), invoke, result],
+    [user('text me the link'), invoke, result],
+  ].map((messages, i) => sms(i + 12, {}, { message_with_tool_calls: messages }));
+  const { result: feed } = await read({ chats: [page(rows)] });
+  assert.equal(feed.items.length, rows.length);
+  assert.ok(feed.items.every(row => ['Inquiry', 'Review'].includes(row.reason)));
+  assert.doesNotMatch(JSON.stringify(feed), /STOP|please|call me/);
 });
 
 test('only a real handoff event timestamp can reopen a thread', async () => {
   const event = { role: 'tool_call_invocation', name: 'request_staff_followup', created_timestamp: now - 3 };
   const rows = [event, { ...event, role: 'user' }, { ...event, created_timestamp: now + 1 },
     { ...event, created_timestamp: now - 30 }].map((m, i) =>
-      sms(i + 10, {}, { message_with_tool_calls: [{ role: 'user' }, m] }));
+      sms(i + 10, {}, { message_with_tool_calls: [{ role: 'user', content: 'CALL', created_timestamp: now - 6 }, m] }));
   const { result } = await read({ chats: [page(rows)] });
   assert.deepEqual(result.items.map(r => r.requestedAt), [now - 3, undefined, undefined, undefined]);
 });
