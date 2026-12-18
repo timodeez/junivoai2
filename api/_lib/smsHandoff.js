@@ -1,6 +1,7 @@
 // Mid-chat staff review only. This function never messages the customer.
 import { parseRoutes, sendAlert, verifySignature } from './retellAlert.js';
 import { isTest } from './portalFeed.js';
+import { handoffTurn } from './smsConsent.js';
 
 const ID = /^[A-Za-z0-9_-]{1,160}$/;
 const validId = id => typeof id === 'string' && ID.test(id);
@@ -56,7 +57,11 @@ export async function handleSmsHandoff({ rawBody, signature, env = process.env, 
   const route = Object.hasOwn(routes, voice) ? routes[voice] : null;
   if (!route?.email_to || !env.RESEND_API_KEY || !env.ALERT_EMAIL_FROM) return decline(503);
 
-  if (!liveInbound(row, agent)) {
+  const signed = row.message_with_tool_calls;
+  const original = handoffTurn(signed, Date.now());
+  if (signed != null && !original) return decline();
+  let turn = original;
+  if (!liveInbound(row, agent) || !turn) {
     const token = env.SECRET_API_KEY_RETELL?.trim();
     if (!token || /\s/.test(token)) return decline(503);
     try {
@@ -67,10 +72,16 @@ export async function handleSmsHandoff({ rawBody, signature, env = process.env, 
       if (!response.ok) return decline(response.status === 404 ? 200 : 502);
       const chat = await response.json();
       if (!record(chat) || chat.chat_id !== id || excluded(chat, agent) || !liveInbound(chat, agent)) return decline();
+      turn = handoffTurn(chat.message_with_tool_calls, Date.now());
+      if (!turn || (original && (original.method !== turn.method || original.time !== turn.time
+          || original.id !== turn.id))) return decline();
     } catch {
       return decline(502); // Never log a provider response, URL or payload.
     }
   }
+
+  if (turn.method === 'clarify') return { status: 200, body: { accepted: false, clarify: true } };
+  if (turn.method !== args.method) return decline();
 
   // sendAlert derives a keyed digest for Resend. Separate a changed preference
   // from retries of the same request. Do not inherit any SMS or Slack route.
