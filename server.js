@@ -5,6 +5,7 @@ import Retell from 'retell-sdk';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import retellWebhook from './api/retell-webhook.js';
+import smsHandoff from './api/retell-sms-handoff.js';
 import portal from './api/portal.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -19,6 +20,11 @@ app.use(cors());
 app.post('/api/retell-webhook', express.raw({ type: '*/*', limit: '5mb' }), (req, res) => {
   req.rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
   return retellWebhook(req, res);
+});
+
+app.all('/api/retell-sms-handoff', express.raw({ type: '*/*', limit: '1mb' }), (req, res) => {
+  req.rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+  return smsHandoff(req, res);
 });
 
 app.use(express.json());

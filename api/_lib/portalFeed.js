@@ -26,12 +26,12 @@ function flag(value) {
   return undefined;
 }
 
-function isTest(row) {
+export function isTest(row) {
   const nonLive = /(?:^|[^a-z])(test(?:ing)?|demo|simulat(?:ion|ed)|sandbox|preview|staging|dev|development|qa|draft)(?:$|[^a-z])/;
   for (const entry of [row, row.metadata, row.custom_attributes, row.retell_llm_dynamic_variables]) {
     if (!entry || typeof entry !== 'object') continue;
     if (['test', 'is_test', 'test_call', 'test_chat', 'is_test_call', 'is_test_chat',
-      'is_simulation', 'simulation', 'is_demo'].some(k => flag(entry[k]) === true || entry[k] === 1)) return true;
+      'is_simulation', 'simulation', 'is_sandbox', 'is_demo'].some(k => flag(entry[k]) === true || entry[k] === 1)) return true;
     if (['agent_tag', 'source', 'environment', 'mode', 'type', 'origin'].some(k => nonLive.test(text(entry[k])))) return true;
     if (entry.simulation_id || entry.test_case_id || entry.test_run_id) return true;
   }
@@ -43,6 +43,26 @@ function language(raw, fallback) {
   if (['en', 'en-us', 'english', '영어'].includes(lang)) return 'EN';
   if (['ko', 'ko-kr', 'kr', 'korean', '한국어'].includes(lang)) return 'KO';
   return fallback;
+}
+
+// Only use a matched tool result. Client messages and generated prose cannot
+// declare that an alert succeeded. An unfinished request still needs review.
+function handoffReason(messages) {
+  if (!Array.isArray(messages)) return null;
+  const index = messages.findLastIndex(m =>
+    m?.role === 'tool_call_invocation' && m.name === 'request_staff_followup');
+  if (index < 0) return null;
+  const id = messages[index].tool_call_id;
+  if (typeof id !== 'string' || !id) return 'Review';
+  const result = messages.slice(index + 1).find(m =>
+    m?.role === 'tool_call_result' && m.tool_call_id === id);
+  if (result?.successful === false) return 'Review';
+  try {
+    const data = JSON.parse(result?.content);
+    if (data?.accepted === true && data.method === 'call') return 'Call requested';
+    if (data?.accepted === true && data.method === 'text') return 'Text requested';
+  } catch { /* Missing, timed out or malformed. */ }
+  return 'Review';
 }
 
 function outcome(row, voice, fallback) {
@@ -63,6 +83,7 @@ function outcome(row, voice, fallback) {
   let reason = link ? 'Booking link' : 'Inquiry';
   if (followUp === true || (voice && followUp == null && !['registered', 'ongoing'].includes(status))) reason = 'Review';
   if (staff) reason = 'Staff requested';
+  if (!voice) reason = handoffReason(row.message_with_tool_calls) ?? reason;
   if (failed) reason = 'Failed';
   if (text(fields.urgency) === 'high' || text(fields.urgency) === 'urgent') reason = 'Urgent';
   return {
@@ -97,7 +118,14 @@ function classify(row, channel, ids, start, now, secret) {
     .update('portal-feed/v1/' + channel + '/' + row.agent_id + '/' + raw).digest('hex').slice(0, 24);
   // Match the dashboard's Unknown option and manually logged inquiries.
   const fallback = voice ? (row.agent_id === ids[0] ? 'EN' : 'KO') : '-';
-  return { id, at, channel, ...outcome(row, voice, fallback) };
+  const item = { id, at, channel, ...outcome(row, voice, fallback) };
+  if (!voice && item.review && Array.isArray(row.message_with_tool_calls)) {
+    const event = row.message_with_tool_calls.findLast(m =>
+      m?.role === 'tool_call_invocation' && m.name === 'request_staff_followup');
+    const when = event?.created_timestamp;
+    if (Number.isSafeInteger(when) && when >= at && when <= now) item.requestedAt = when;
+  }
+  return item;
 }
 
 const inList = value => ({ type: 'enum', op: 'in', value: [value] });

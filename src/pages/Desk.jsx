@@ -45,6 +45,7 @@ function Edit({row,config,close,save,writing,error}) {
       {stage==='Paid'&&<label className="block text-sm font-medium">Collected (USD)<input className={input+' block mt-2 w-full'} required type="number" name="revenue" defaultValue={row.revenue||''} min="0" max="999999.99" step="0.01"/></label>}
       <label className="block text-sm font-medium">Campaign<select className={input+' block mt-2 w-full'} name="campaign" defaultValue={row.campaign||''}>
         <option value="">Unassigned</option>{config.offers.map(o=><option key={o.code} value={o.code}>{o.code} · {o.name} × {o.n}</option>)}</select></label>
+      {!manual&&row.review&&row.channel==='SMS'&&<p className="text-sm text-slate-700">Check the latest messages in Retell for consent and the preferred reply method before contacting this client.</p>}
       {(manual||row.review)&&<label className="flex gap-2 items-center text-sm"><input type="checkbox" name="resolved" defaultChecked={row.resolved} className="size-4 accent-blue-600"/>Follow-up complete</label>}
       <p className="text-xs leading-5 text-slate-500">These changes stay in JuniVo. Saving won’t contact anyone or change a booking.</p>
       {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyChange, emptyRecords } from '../api/_lib/portalRecords.js';
+import { applyChange, emptyRecords, currentUpdates } from '../api/_lib/portalRecords.js';
 
 const config = { offers: [{ code: 'A' }, { code: 'B' }] };
 const now = Date.UTC(2026, 6, 1, 6, 59); // June 30 at 11:59 pm in California
@@ -14,6 +14,18 @@ const entry = { date: '2026-06-30', code: 'A', spend: 100.01, inquiries: 10,
 const ledger = (...entries) => ({ type: 'ledger', entries });
 const apply = (change, previous = emptyRecords()) => applyChange(previous, change, config, now);
 const reject = change => assert.throws(() => apply(change), /Invalid portal change/);
+
+test('a later SMS request reopens a completed thread while preserving other desk fields', () => {
+  const { updates } = apply(update);
+  const saved = updates[retell];
+  assert.equal(saved.resolvedAt, now);
+  for (const requestedAt of [undefined, now - 1, now]) {
+    assert.deepEqual(currentUpdates(updates, [{ id: retell, requestedAt }]), updates);
+  }
+  const reopened = currentUpdates(updates, [{ id: retell, requestedAt: now + 1 }]);
+  assert.deepEqual(reopened[retell], { ...saved, resolved: false });
+  assert.equal(saved.resolved, true);
+});
 
 test('manual rows get server timestamps and distinct opaque identifiers', () => {
   const initial = emptyRecords();
