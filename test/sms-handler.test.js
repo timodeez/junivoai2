@@ -46,7 +46,7 @@ test('signed bilingual SMS goes through the HTTP handler and into review without
     const chat = { chat_type: 'sms_chat', chat_status: 'ongoing', agent_id: 'messages',
       start_timestamp: now - 5000, chat_id: 'internal_' + method,
       message_with_tool_calls: [{ role: 'user', content, created_timestamp: now - 2000 }] };
-    const tool = { name: 'request_staff_followup', args: { method, consent: true } };
+    const tool = { name: 'request_staff_followup', args: { reply_method: method, consent: true } };
     const raw = JSON.stringify({ chat, ...tool });
     const bytes = Buffer.from(raw);
     const split = bytes.indexOf(Buffer.from(content)) + 1;
@@ -57,7 +57,8 @@ test('signed bilingual SMS goes through the HTTP handler and into review without
     assert.equal(res.code, 200);
     assert.deepEqual(res.body, { accepted: true, method });
     chat.message_with_tool_calls.push(
-      { role: 'tool_call_invocation', tool_call_id: 't1', name: tool.name, created_timestamp: now - 1000 },
+      { role: 'tool_call_invocation', tool_call_id: 't1', name: tool.name, created_timestamp: now - 1000,
+        arguments: JSON.stringify(tool.args) },
       { role: 'tool_call_result', tool_call_id: 't1', content: JSON.stringify(res.body), successful: true });
     const feed = await loadFeed({ env, now, fetchImpl: async url => ({ ok: true,
       json: async () => ({ items: url.endsWith('list-chats') ? [chat] : [], has_more: false }) }) });

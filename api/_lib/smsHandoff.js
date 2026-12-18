@@ -1,7 +1,7 @@
 // Mid-chat staff review only. This function never messages the customer.
 import { parseRoutes, sendAlert, verifySignature } from './retellAlert.js';
 import { isTest } from './portalFeed.js';
-import { handoffTurn } from './smsConsent.js';
+import { handoffMethod, handoffTurn } from './smsConsent.js';
 
 const ID = /^[A-Za-z0-9_-]{1,160}$/;
 const validId = id => typeof id === 'string' && ID.test(id);
@@ -40,9 +40,8 @@ export async function handleSmsHandoff({ rawBody, signature, env = process.env, 
   try { payload = JSON.parse(rawBody); } catch { return decline(400); }
   if (!record(payload) || payload.name !== 'request_staff_followup' || payload.event != null
       || payload.event_type != null || (payload.chat != null && payload.call != null)) return decline(400);
-  const { args } = payload;
-  if (!record(args) || Object.keys(args).length !== 2 || args.consent !== true
-      || !['call', 'text'].includes(args.method)) return decline();
+  const method = handoffMethod(payload.args);
+  if (!method) return decline();
 
   // Only use identifiers in Retell's signed context. Never take an ID, destination,
   // number, or free text from the model's arguments.
@@ -81,13 +80,13 @@ export async function handleSmsHandoff({ rawBody, signature, env = process.env, 
   }
 
   if (turn.method === 'clarify') return { status: 200, body: { accepted: false, clarify: true } };
-  if (turn.method !== args.method) return decline();
+  if (turn.method !== method) return decline();
 
   // sendAlert derives a keyed digest for Resend. Separate a changed preference
   // from retries of the same request. Do not inherit any SMS or Slack route.
-  const { sent, failed } = await sendAlert({ email_to: route.email_to }, notice(args.method), {
-    env, fetchImpl, callId: 'sms-followup/v1/' + agent + '/' + id + '/' + args.method,
+  const { sent, failed } = await sendAlert({ email_to: route.email_to }, notice(method), {
+    env, fetchImpl, callId: 'sms-followup/v1/' + agent + '/' + id + '/' + method,
   });
   if (!sent) return decline(failed ? 502 : 503);
-  return { status: 200, body: { accepted: true, method: args.method } };
+  return { status: 200, body: { accepted: true, method } };
 }
