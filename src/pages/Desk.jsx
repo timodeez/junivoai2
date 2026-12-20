@@ -1,9 +1,10 @@
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useEffect,useReducer,useRef,useState} from 'react';
 import {Activity,ArrowUpRight,ArrowRight,BarChart3,CalendarCheck2,Check,ChevronRight,CircleAlert,ClipboardList,
   Inbox,LayoutDashboard,LoaderCircle,LogOut,MessageCircle,MessagesSquare,Phone,Plug,Plus,RefreshCw,Tags,X} from 'lucide-react';
 import {Logo} from '../components/Navbar.jsx';
 import {channels, deskState, filterDesk, needs, stages} from './deskState.js';
 import PortalMarketing from './PortalMarketing.jsx';
+import { offerReducer } from './offerDrafts.js';
 
 const views=[
   ['overview','Overview',LayoutDashboard],['inbox','Inbox',Inbox],['pipeline','Pipeline',ClipboardList],
@@ -102,6 +103,8 @@ export default function Desk({session,logout,lang,request,expired}){
   const {view,days,stage,channel,language,review}=filters;
   const [data,setData]=useState(null);
   const [drafts,setDrafts]=useState({});
+  // Retain offer work between sections, only for this signed-in workspace.
+  const [offerState,dispatchOffer]=useReducer(offerReducer,{});
   useEffect(()=>{
     if (!Object.keys(drafts).length) return;
     const warn=e=>{e.preventDefault();e.returnValue='';};
@@ -246,7 +249,8 @@ export default function Desk({session,logout,lang,request,expired}){
         </section>}
         {activity&&<p className="text-xs text-slate-500 leading-5">Updated {stamp(data.asOf)} PT · Counts reflect interactions, including manually logged inquiries. Booking stages and payments are entered by staff. Select a record to update it or open its source.</p>}
         {view==='connections'&&<Connections config={config} sources={sources}/>}
-        {['ads','offers','messages'].includes(view)&&<PortalMarketing drafts={drafts} setDrafts={setDrafts} request={request} expired={expired} key={view} view={view} config={config} rows={rows} ledger={data.ledger} save={save} writing={writing||loading} lang={lang}/>}
+        {['ads','offers','messages'].includes(view)&&<PortalMarketing drafts={drafts} setDrafts={setDrafts} request={request} expired={expired} key={view} view={view} config={config} rows={rows} ledger={data.ledger} save={save} writing={writing||loading} lang={lang}
+          offerState={offerState} dispatchOffer={dispatchOffer}/>}
         {edit&&<Edit row={edit} config={config} close={()=>setEdit(null)} save={save} writing={writing||loading} error={error}/>}
       </>}
     </main>
