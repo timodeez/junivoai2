@@ -38,7 +38,7 @@ const LiveCallCard = ({ t, call, selectedAgent, setSelectedAgent }) => {
         {isActive && <span className="rounded-md border border-emerald-100 bg-emerald-50 px-2 py-0.5 font-mono text-xs text-emerald-700">LIVE</span>}
       </div>
 
-      {canStart && <p className="mb-4 text-sm text-slate-600">{selectedAgent === AGENTS[1]?.id ? '녹음될 수 있는 AI 데모입니다. 실제 개인 정보나 의료 정보는 말씀하지 마세요.' : 'AI demo calls may be recorded. Please use fictional details and leave out medical information.'}</p>}
+      {canStart && <p className="mb-4 text-sm text-slate-600" lang={selectedAgent === AGENTS[1]?.id ? "ko" : "en"}>{selectedAgent === AGENTS[1]?.id ? '녹음될 수 있는 AI 데모입니다. 실제 개인 정보나 의료 정보는 말씀하지 마세요.' : 'AI demo calls may be recorded. Please use fictional details and leave out medical information.'}</p>}
       {canStart && AGENTS.length > 1 && (
         <div className="mb-6">
           <p className="mb-2 text-xs font-semibold text-slate-500">{t.hero.selectAgent}</p>
@@ -77,7 +77,7 @@ const LiveCallCard = ({ t, call, selectedAgent, setSelectedAgent }) => {
       {lines.length > 0 && (
         <div className="mt-4">
           <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">{t.hero.transcriptLabel}</p>
-          <div ref={scrollRef} className="max-h-40 space-y-2 overflow-y-auto text-sm">
+          <div ref={scrollRef} className="max-h-40 space-y-2 overflow-y-auto break-words text-sm">
             {lines.map((l, i) => (
               <p key={i} className={l.role === 'agent' ? 'text-slate-700' : 'text-blue-700'}>
                 <span className="font-semibold">{l.role === 'agent' ? 'AI' : t.hero.youLabel}:</span> {l.content}
@@ -107,7 +107,7 @@ const LiveCallCard = ({ t, call, selectedAgent, setSelectedAgent }) => {
             className="flex w-full items-center justify-center gap-2 rounded-full bg-red-500 px-6 py-3.5 font-semibold text-white shadow-sm transition-colors hover:bg-red-600"
           >
             <PhoneOff size={18} aria-hidden="true" />
-            {t.hero.endCall}
+            {isConnecting ? t.hero.cancel : t.hero.endCall}
           </button>
         )}
         <p className="mt-3 text-center text-xs text-slate-400">{t.hero.demoNote}</p>

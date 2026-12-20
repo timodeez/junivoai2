@@ -1,4 +1,5 @@
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+import { reserveDraft, writeIntro } from './_lib/offerDraft.js';
 import { loadFeed } from './_lib/portalFeed.js';
 import { createStore } from './_lib/portalStore.js';
 import { emptyRecords, applyChange, currentUpdates } from './_lib/portalRecords.js';
@@ -25,7 +26,7 @@ function trusted(headers, env) {
 function settings(env) {
   const retell = 'https://dashboard.retellai.com/'+encodeURIComponent(env.PORTAL_RETELL_ORG);
   return {
-    clinic:'SkinPress MedSpa', phone:'(562) 356-7154', writable:true,
+    clinic:'SkinPress MedSpa', phone:'(562) 356-7154', writable:true, draftsEnabled:!!env.OPENAI_API_KEY?.trim(),
     book:'https://skinpressmedspa.com/#book-now', manage:'https://blvd.app/@skinpressmedspa/login',
     packages:'https://skinpressmedspa.com/packages/',
     social:'https://app.manychat.com/'+encodeURIComponent(env.PORTAL_MANYCHAT_ID)+'/cms',
@@ -145,6 +146,14 @@ export function makePortal({env=process.env, store, fetchImpl=fetch, now=Date.no
           return ok();
         }
         if (action==='session') return profile(session.expires);
+        if (action==='draft') {
+          if (!config.draftsEnabled) return fail(503,'unavailable');
+          const offer = config.offers.find(o=>o.code===body.offer);
+          if (!offer || !['en','ko'].includes(body.language) || Object.keys(body).length!==3) return fail(400,'invalid');
+          if (!await reserveDraft(db,time)) return fail(429,'draft_limit');
+          const intro = await writeIntro({name:offer.name,language:body.language,key:env.OPENAI_API_KEY.trim(),fetchImpl});
+          return ok({intro});
+        }
         if (action==='data') {
           const [activity,record] = await Promise.all([feed({env,fetchImpl,now:time}),db.read('desk')]);
           const saved = record.data || emptyRecords();

@@ -25,7 +25,7 @@ const SolutionsPage = ({ t }) => {
         <div className="pt-28 sm:pt-36 pb-20 px-5 sm:px-6">
             <div className="max-w-7xl mx-auto">
                 <div className="text-center mb-16">
-                    <h1 className="text-5xl md:text-6xl font-extrabold mb-6 text-slate-900 tracking-tight">{t.solutions.title}</h1>
+                    <h1 className="text-3xl sm:text-5xl md:text-6xl font-extrabold mb-6 text-slate-900 tracking-tight">{t.solutions.title}</h1>
                     <p className="text-xl text-slate-600 max-w-3xl mx-auto leading-relaxed">{t.solutions.subtitle}</p>
                 </div>
 
@@ -37,7 +37,7 @@ const SolutionsPage = ({ t }) => {
                          return (
                             <button
                                 key={label}
-                                onClick={() => setActiveTab(config.key)}
+                                aria-pressed={activeTab === config.key} onClick={() => setActiveTab(config.key)}
                                 className={`flex items-center gap-2.5 px-6 py-4 rounded-2xl text-sm font-semibold transition-all border ${
                                     activeTab === config.key 
                                     ? `${tabColor.accent} text-white border-transparent shadow-lg` 
@@ -52,12 +52,12 @@ const SolutionsPage = ({ t }) => {
                 </div>
 
                 {/* Stat + Pain Point Hero */}
-                <div className={`${colors.bg} ${colors.border} border rounded-3xl p-8 md:p-12 mb-8`}>
+                <div className={`${colors.bg} ${colors.border} border rounded-3xl p-5 sm:p-8 lg:p-12 mb-8`}>
                     <div className="grid md:grid-cols-2 gap-10 items-center">
                         <div>
                             <div className={`inline-flex items-center gap-2 px-3 py-1 rounded-full ${colors.bg} ${colors.border} border text-xs font-bold ${colors.text} mb-4 uppercase tracking-wider`}>
                                 <span className={`w-2 h-2 rounded-full ${colors.dot}`}></span>
-                                Industry Insight
+                                {t.solutions.insight}
                             </div>
                             <p className="text-slate-800 text-lg md:text-xl leading-relaxed font-medium">
                                 {content.painPoint}
@@ -65,7 +65,7 @@ const SolutionsPage = ({ t }) => {
                         </div>
                         <div className="flex justify-center">
                             <div className="text-center">
-                                <div className={`text-7xl md:text-8xl font-black ${colors.text} tracking-tight`}>{content.stat}*</div>
+                                <div className={`text-5xl sm:text-7xl lg:text-8xl font-black ${colors.text} tracking-tight`}>{content.stat}*</div>
                                 <p className="text-slate-600 font-medium mt-2 text-sm max-w-xs mx-auto">{content.statLabel}</p>
                                 {content.source && (
                                     <p className="text-slate-400 text-xs mt-3 italic">* {content.source}</p>
@@ -76,13 +76,13 @@ const SolutionsPage = ({ t }) => {
                 </div>
 
                 {/* Title + Description + Capabilities */}
-                <div className="bg-white border border-slate-200 rounded-3xl p-8 md:p-12 shadow-sm mb-8">
-                    <div className="flex items-start gap-5 mb-10">
+                <div className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-8 lg:p-12 shadow-sm mb-8">
+                    <div className="flex flex-col sm:flex-row items-start gap-5 mb-10">
                         <div className={`w-16 h-16 rounded-2xl ${colors.light} ${colors.text} flex items-center justify-center shrink-0`}>
                             <ActiveIcon size={32} />
                         </div>
                         <div>
-                            <h2 className="text-3xl font-bold text-slate-900 mb-2">{content.title}</h2>
+                            <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-2">{content.title}</h2>
                             <p className="text-lg text-slate-600 leading-relaxed">{content.desc}</p>
                         </div>
                     </div>
@@ -101,13 +101,13 @@ const SolutionsPage = ({ t }) => {
 
                 {/* Sample Conversation */}
                 {content.conversation && (
-                    <div className="bg-white border border-slate-200 rounded-3xl p-8 md:p-12 shadow-sm">
+                    <div className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-8 lg:p-12 shadow-sm">
                         <div className="mb-8">
                             <div className="flex items-center gap-2 mb-2">
                                 <span className={`w-2 h-2 rounded-full ${colors.dot} animate-pulse`}></span>
-                                <span className={`text-xs font-bold ${colors.text} uppercase tracking-widest`}>Sample Conversation</span>
+                                <span className={`text-xs font-bold ${colors.text} uppercase tracking-widest`}>{t.solutions.sample}</span>
                             </div>
-                            <h3 className="text-2xl font-bold text-slate-900">See how JuniVo handles a real call</h3>
+                            <h3 className="text-2xl font-bold text-slate-900">{t.solutions.call}</h3>
                         </div>
                         <div className="max-w-2xl space-y-5">
                             <div className="flex gap-4">
