@@ -129,7 +129,7 @@ const ko = {
       tryAgain: "다시 시도",
       agentSpeaking: "에이전트가 말하고 있습니다...",
       listening: "듣고 있습니다...",
-      micRequired: "라이브 데모를 위해 마이크 액세스가 필요합니다.",
+      micRequired: "브라우저 설정에서 마이크 사용을 허용한 후 다시 시도해 주세요. 마이크를 지원하지 않는 브라우저라면 Safari나 Chrome에서 열어 주세요.",
       cancel: "연결 취소",
       errorOccurred: "마이크 권한과 인터넷 연결을 확인한 후 다시 시도해 주세요.",
     },

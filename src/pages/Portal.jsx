@@ -111,7 +111,8 @@ export default function Portal({lang,setLang}) {
   const [failed,setFailed]=useState(false);
   function enter(data) {
     const route = data ? '/dashboard' : '/login';
-    window.history.replaceState({},'',route + window.location.search);
+    const state=data && window.location.pathname==='/dashboard' ? window.history.state : {};
+    window.history.replaceState(state,'',route + window.location.search);
     setSession(data);
 
     setPending(false);
@@ -133,6 +134,17 @@ export default function Portal({lang,setLang}) {
   useEffect(() => {
     document.title = (session ? (ko ? '대시보드' : 'Dashboard') : (ko ? '로그인' : 'Log in')) + ' | JuniVo Ai';
   }, [session,ko]);
+  // Back and Forward can reach a workspace entry after sign-out. Keep the
+  // address aligned with the verified session without restoring private data.
+  useEffect(()=>{
+    function syncPath(){
+      if(pending||failed)return;
+      if(!session && window.location.pathname==='/dashboard')enter(null);
+      if(session && window.location.pathname==='/login')enter(session);
+    }
+    window.addEventListener('popstate',syncPath);
+    return ()=>window.removeEventListener('popstate',syncPath);
+  },[session,pending,failed]);
   function expired(){setNotice(lang==='ko'?'세션이 만료되었습니다.':'Your session expired. Log in again.');enter(null);}
   useEffect(()=>{
     if(!session)return;
