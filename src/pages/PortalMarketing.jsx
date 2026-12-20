@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { changeDraft, formValues, isStale } from './ledgerDrafts.js';
 import { ArrowUpRight, Copy, Download, Upload } from 'lucide-react';
 
 const card = 'min-w-0 rounded-2xl border border-slate-200 bg-white p-5';
@@ -81,7 +82,7 @@ function Table({entries, edit}) {
   </div>;
 }
 
-function Ads({config, ledger, save, writing}) {
+function Ads({config, ledger, save, writing, drafts, setDrafts}) {
   const { offers } = config;
   const [filter, setFilter] = useState('');
   const [date, setDate] = useState(todayPT);
@@ -91,6 +92,20 @@ function Ads({config, ledger, save, writing}) {
   const [loading, setLoading] = useState(false);
   const form = useRef(null);
   const existing = ledger.find(r => r.date === date && r.code === code);
+  const id = keyFor({date,code});
+  const draft = drafts[id];
+  const values = draft?.values ?? formValues(existing);
+  const stale = isStale(draft,existing);
+  const draftIds = Object.keys(drafts);
+  function discard() {
+    setDrafts(prev=>{const next={...prev};delete next[id];return next;});
+    setError('');
+  }
+  function selectCampaign(next) {
+    setFilter(next);
+    if(next)setCode(next);
+    setError('');
+  }
   const entries = ledger.filter(r => !filter || r.code === filter).sort((a,b) => b.date.localeCompare(a.date));
   const sum = k => entries.reduce((n,r) => n + r[k], 0);
   const spend = sum('spend'), revenue = sum('revenue'), paid = sum('paid');
@@ -101,17 +116,17 @@ function Ads({config, ledger, save, writing}) {
   const locked = readOnly || writing || loading;
   function edit(row) {
     setDate(row.date); setCode(row.code); setError('');
-    form.current?.reset();
+    if(filter)setFilter(row.code);
     form.current?.scrollIntoView({block:'center'});
   }
   async function submit(event) {
     event.preventDefault();
-    if (locked) return;
+    if (locked || stale || staged.length) return;
     setError('');
     let row;
     try { row = validate({...Object.fromEntries(new FormData(event.currentTarget)),date,code}, offers); }
     catch (err) { setError(err.message); return; }
-    await save({type:'ledger',entries:[row]});
+    if(await save({type:'ledger',entries:[row]}))discard();
   }
   async function upload(event) {
     const file = event.target.files[0];
@@ -129,7 +144,7 @@ function Ads({config, ledger, save, writing}) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><h2 className={title}>Campaign totals</h2><p className={note}>All dates · Daily ledger only. Pipeline records are tracked separately.</p></div>
         <div className="flex max-w-full flex-wrap items-center gap-2">
-          <select aria-label="Campaign filter" className={input + ' sm:w-auto'} value={filter} onChange={e => setFilter(e.target.value)}><option value="">All campaigns</option>{codes}</select>
+          <select aria-label="Campaign filter" className={input + ' sm:w-auto'} value={filter} disabled={writing || loading || !!staged.length} onChange={e => selectCampaign(e.target.value)}><option value="">All campaigns</option>{codes}</select>
           <Link href={config.meta}>Ads Manager</Link>
         </div>
       </div>
@@ -142,26 +157,41 @@ function Ads({config, ledger, save, writing}) {
       <h2 className={title}>Daily ledger{readOnly && ' · Read-only'}</h2>
       {readOnly ? <p className={note}>This version is read-only. Entry, editing and CSV import are unavailable.</p> :
         <p className={note}>Group by first inquiry date in Pacific time. Verify bookings and payments in Boulevard. Matching dates and codes replace the entire row.</p>}
+      {draftIds.length>0&&<div className="mt-3 rounded-xl bg-blue-50 px-4 py-3 text-sm text-blue-950">
+        <p>Unsaved entries stay here while you switch sections. Save before reloading or signing out.</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {draftIds.map(key=><button key={key} disabled={locked} aria-pressed={id===key} className={id===key?primary:button} onClick={()=>{
+            const [date,code]=key.split('/'); edit({date,code});
+          }}>{key.replace('/',' · ')}</button>)}
+        </div>
+      </div>}
+      {stale&&<p role="alert" className="mt-3 text-sm text-amber-800">Someone updated this row. Copy your values before discarding the draft to review the latest totals.</p>}
       {!readOnly && <form ref={form} onSubmit={submit} className="mt-4">
         <fieldset disabled={locked || staged.length > 0} className="grid min-w-0 grid-cols-2 gap-3 text-sm font-medium text-slate-700 sm:grid-cols-4">
-          <label className="min-w-0">Date<input required type="date" className={input} max={todayPT()} value={date} onChange={e => setDate(e.target.value)}/></label>
-          <label className="min-w-0">Campaign<select className={input} required value={code} onChange={e => setCode(e.target.value)}>{codes}</select></label>
-          {metrics.map((k,i) => <label key={k+date+code+(existing?.[k]??'')} className="min-w-0">{labels[i+2]}{dollar(k) && ' ($)'}<input className={input} type="number" required name={k} min="0" step={dollar(k) ? '0.01' : '1'} defaultValue={existing?.[k] ?? 0}/></label>)}
-          <button disabled={!code} type="submit" className={primary}>{existing ? 'Update row' : 'Save row'}</button>
+          <label className="min-w-0">Date<input required type="date" className={input} max={todayPT()} value={date} onChange={e=>{setDate(e.target.value);setError('');}}/></label>
+          <label className="min-w-0">Campaign<select className={input} required value={code} onChange={e=>{setCode(e.target.value);if(filter)setFilter(e.target.value);setError('');}}>{codes}</select></label>
+          {metrics.map((k,i) => <label key={k} className="min-w-0">{labels[i+2]}{dollar(k) && ' ($)'}<input className={input} type="number" required name={k} disabled={!date || !code || stale} inputMode={dollar(k)?'decimal':'numeric'} min="0" step={dollar(k) ? '0.01' : '1'} value={values[k]} onChange={e=>{
+              const value=e.target.value;
+              setDrafts(prev=>changeDraft(prev,id,existing,k,value));
+              setError('');
+            }}/></label>)}
+          <button disabled={!code || !date || stale} type="submit" className={primary}>{existing ? 'Update row' : 'Save row'}</button>
+          {draft&&<button className={button} type="button" onClick={discard}>Discard draft</button>}
         </fieldset>
       </form>}
       {error && <p className="mt-3 text-sm text-red-700" role="alert">{error}</p>}
       <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
         <button className={button} onClick={() => download([])}><Download size={15}/>Template</button>
-        {!readOnly && <label className={button + ' relative cursor-pointer focus-within:ring-2'}><Upload size={15}/>Import CSV<input className="sr-only" type="file" accept=".csv,text/csv" disabled={locked || staged.length>0} onChange={upload}/></label>}
+        {!readOnly && <label className={button + ' relative cursor-pointer focus-within:ring-2'}><Upload size={15}/>Import CSV<input className="sr-only" type="file" accept=".csv,text/csv" disabled={locked || staged.length>0 || draftIds.length>0} onChange={upload}/></label>}
         <button className={button} disabled={!entries.length} onClick={() => download(entries)}><Download size={15}/>Export selection</button>
       </div>
+      {!!draftIds.length&&<p className={note+' mt-2'}>Save or discard your drafts to import a CSV.</p>}
       {!readOnly && <p className={note + ' mt-2'}>Use the aggregate template only, up to 90 rows. Enter 0 for empty metrics. Exclude names, contact details and message text.</p>}
       {!readOnly && staged.length > 0 ? <div className="mt-4 rounded-xl bg-blue-50 p-3">
         <h3 className={title}>Review {staged.length} rows · {staged.filter(s => ledger.some(r => keyFor(r)===keyFor(s))).length} replacements</h3>
         <Table entries={staged}/>
         <div className="mt-3 flex gap-2">
-          <button className={primary} disabled={locked} onClick={async () => { if (await save({type:'ledger',entries:staged})) stage([]); }}>Confirm import</button>
+          <button className={primary} disabled={locked} onClick={async () => { if (await save({type:'ledger',entries:staged})) {stage([]);setFilter('');} }}>Confirm import</button>
           <button className={button} disabled={locked} onClick={() => stage([])}>Cancel</button>
         </div>
       </div> : entries.length > 0 && <Table entries={entries} edit={readOnly ? undefined : edit}/>}
@@ -277,8 +307,8 @@ function Messages({config}) {
   </div>;
 }
 
-export default function PortalMarketing({view,config,ledger=[],save,writing,lang,request,expired}) {
-  if (view === 'ads') return <Ads config={config} ledger={ledger} save={save} writing={writing}/>;
+export default function PortalMarketing({view,config,ledger=[],save,writing,lang,request,expired,drafts,setDrafts}) {
+  if (view === 'ads') return <Ads config={config} ledger={ledger} save={save} writing={writing} drafts={drafts} setDrafts={setDrafts}/>;
   if (view === 'offers') return <Offers config={config} lang={lang} request={request} expired={expired}/>;
   if (view === 'messages') return <Messages config={config}/>;
   return null;

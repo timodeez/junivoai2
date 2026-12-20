@@ -2,14 +2,13 @@ import React,{useEffect,useRef,useState} from 'react';
 import {Activity,ArrowUpRight,ArrowRight,BarChart3,CalendarCheck2,Check,ChevronRight,CircleAlert,ClipboardList,
   Inbox,LayoutDashboard,LoaderCircle,LogOut,MessageCircle,MessagesSquare,Phone,Plug,Plus,RefreshCw,Tags,X} from 'lucide-react';
 import {Logo} from '../components/Navbar.jsx';
+import {channels, deskState, filterDesk, needs, stages} from './deskState.js';
 import PortalMarketing from './PortalMarketing.jsx';
 
 const views=[
   ['overview','Overview',LayoutDashboard],['inbox','Inbox',Inbox],['pipeline','Pipeline',ClipboardList],
   ['ads','Ad performance',BarChart3],['offers','Offers',Tags],['messages','DM preview',MessagesSquare],['connections','Connections',Plug]
 ];
-const stages=['New','Contacted','Link sent','Booked','Showed','Paid','Closed'];
-const channels=['Call','SMS','Instagram','Facebook'];
 const panel='rounded-2xl border border-slate-200 bg-white';
 const input='rounded-xl bg-white border border-slate-200 py-2 px-3 text-sm text-slate-700';
 const button=input+' inline-flex items-center justify-center gap-2 font-medium hover:bg-slate-50 disabled:opacity-60';
@@ -18,16 +17,18 @@ const stamp=(at,opt={month:'short',day:'numeric',hour:'numeric',minute:'2-digit'
 const cash=n=>n.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2});
 const source=(config,c)=>({Call:config.calls,SMS:config.chats,Instagram:config.social,Facebook:config.meta})[c];
 const status=(sources,c)=>!sources[c]?.ok?'Unavailable':sources[c].partial?'Partial':'Connected';
-const needs=row=>row.review&&!row.resolved;
 const order=(a,b)=>Number(needs(b))-Number(needs(a))||Number(needs(b)&&b.reason==='Urgent')-Number(needs(a)&&a.reason==='Urgent')||b.at-a.at;
 
 function Edit({row,config,close,save,writing,error}) {
   const manual=!row.id;
   const [stage,setStage]=useState(row.stage||'New');
+  const [revenue,setRevenue]=useState(row.stage==='Paid'?String(row.revenue):'');
+  const removing = row.stage==='Paid' && row.revenue>0 && stage!=='Paid';
   const ref=useRef(null);
   useEffect(()=>{const dialog=ref.current;dialog.showModal();return ()=>dialog.close();},[]);
   async function submit(event){
     event.preventDefault();
+    if(writing)return;
     const fields=Object.fromEntries(new FormData(event.currentTarget));
     const change={...(manual?{type:'manual',channel:fields.channel,lang:fields.lang}:{type:'update',id:row.id}),
       stage,campaign:fields.campaign,resolved:fields.resolved==='on',revenue:stage==='Paid'?Number(fields.revenue):0};
@@ -42,7 +43,11 @@ function Edit({row,config,close,save,writing,error}) {
         <label>Language<select name="lang" className={input+' block mt-2 w-full'}><option value="-">Unknown</option><option>EN</option><option>KO</option></select></label>
       </div>:<div className="text-sm text-slate-600 flex items-center justify-between gap-2"><span>{row.reason} · {row.lang}</span><a target="_blank" rel="noreferrer" href={source(config,row.channel)} className="flex items-center gap-1 text-blue-700">Open source <ArrowUpRight size={15}/></a></div>}
       <label className="block text-sm font-medium">Stage<select className={input+' block mt-2 w-full'} value={stage} onChange={e=>setStage(e.target.value)}>{stages.map(s=><option key={s}>{s}</option>)}</select></label>
-      {stage==='Paid'&&<label className="block text-sm font-medium">Collected (USD)<input className={input+' block mt-2 w-full'} required type="number" name="revenue" defaultValue={row.revenue||''} min="0" max="999999.99" step="0.01"/></label>}
+      {stage==='Paid'&&<label className="block text-sm font-medium">Collected (USD)<input className={input+' block mt-2 w-full'} required type="number" name="revenue" value={revenue} onChange={e=>setRevenue(e.target.value)} inputMode="decimal" min="0" max="999999.99" step="0.01"/></label>}
+      {removing&&<label className="flex items-start gap-3 p-3 rounded-xl bg-amber-50 text-sm text-amber-900">
+        <input required type="checkbox" className="mt-1 shrink-0 size-4 accent-amber-700"/>
+        Remove {cash(row.revenue)} from collected revenue for this inquiry. This only changes JuniVo reporting.
+      </label>}
       <label className="block text-sm font-medium">Campaign<select className={input+' block mt-2 w-full'} name="campaign" defaultValue={row.campaign||''}>
         <option value="">Unassigned</option>{config.offers.map(o=><option key={o.code} value={o.code}>{o.code} · {o.name} × {o.n}</option>)}</select></label>
       {!manual&&row.review&&row.channel==='SMS'&&<p className="text-sm text-slate-700">Check the latest messages in Retell for consent and the preferred reply method before contacting this client.</p>}
@@ -67,7 +72,7 @@ function List({rows,edit,empty}){
           <span className="block text-xs mt-1 sm:hidden">{row.reason}{row.campaign&&' · '+row.campaign}</span></span>
         <span className={'hidden sm:block w-[29%] text-sm '+(needs(row)?'text-amber-800 font-medium':'text-slate-600')}>{row.reason}{row.campaign&&<span className="block text-xs text-slate-500">{row.campaign}</span>}</span>
         <span className="w-24 text-right"><span className={'inline-block text-xs font-medium py-1 px-2 rounded-md '+(needs(row)?'text-amber-800 bg-amber-50':row.resolved?'text-teal-800 bg-teal-50':'bg-slate-100 text-slate-700')}>{row.stage}</span>
-          {row.stage==='Paid'?<span className="block text-xs text-teal-700 mt-1">{cash(row.revenue)}</span>:needs(row)&&<span className="block text-xs mt-1 text-amber-700">Follow up</span>}</span>
+          {row.stage==='Paid'&&<span className="block text-xs text-teal-700 mt-1">{cash(row.revenue)}</span>}{needs(row)&&<span className="block text-xs mt-1 text-amber-700">Follow up</span>}</span>
         <ChevronRight size={16} className="text-slate-400"/>
       </button>;
     })}
@@ -93,22 +98,43 @@ function Connections({config,sources}){
 
 export default function Desk({session,logout,lang,request,expired}){
   const {config}=session;
-  const [view,setView]=useState('overview');
-  const [days,setDays]=useState(7);
+  const [filters,setFilters]=useState(()=>deskState(window.history.state?.desk));
+  const {view,days,stage,channel,language,review}=filters;
   const [data,setData]=useState(null);
+  const [drafts,setDrafts]=useState({});
+  useEffect(()=>{
+    if (!Object.keys(drafts).length) return;
+    const warn=e=>{e.preventDefault();e.returnValue='';};
+    window.addEventListener('beforeunload',warn);
+    return ()=>window.removeEventListener('beforeunload',warn);
+  },[drafts]);
   const [loading,setLoading]=useState(true);
   const [writing,setWriting]=useState(false);
   const [error,setError]=useState('');
   const [saved,setSaved]=useState(false);
   const [edit,setEdit]=useState(null);
-  const [stage,setStage]=useState('');
-  const [channel,setChannel]=useState('');
-  const [language,setLanguage]=useState('');
-  const [review,setReview]=useState(false);
-  function go(next,onlyReview=false,selected=''){
-    setStage(selected);setChannel('');setLanguage('');setReview(onlyReview);setView(next);setSaved(false);
+  function changeFilters(patch) {
+    const next=deskState({...filters,...patch});
+    window.history.replaceState({desk:next},'');
+    setFilters(next);
+  }
+  function go(viewName,onlyReview=false){
+    const next=deskState({view:viewName,days,review:onlyReview});
+    if (viewName!==view) window.history.pushState({desk:next},'');
+    else window.history.replaceState({desk:next},'');
+    setFilters(next);
+    setSaved(false);
     window.scrollTo(0,0);
   }
+  useEffect(()=>{
+    function restore(event){
+      setFilters(deskState(event.state?.desk));
+      setEdit(null);
+      setSaved(false);
+    }
+    window.addEventListener('popstate',restore);
+    return ()=>window.removeEventListener('popstate',restore);
+  },[]);
   async function refresh(signal){
     setLoading(true);setError('');setSaved(false);
     try {const next=await request('data',{},signal);if(!signal?.aborted)setData(next);}
@@ -140,7 +166,7 @@ export default function Desk({session,logout,lang,request,expired}){
   const rows=data?[...data.items,...data.manual].filter(r=>r.at>=data.asOf-days*86400000)
     .map(r=>({stage:r.link?'Link sent':'New',revenue:0,campaign:'',resolved:false,...r,...data.updates[r.id]})).sort(order):[];
   const flagged=rows.filter(needs);
-  const filtered=rows.filter(r=>(!stage||r.stage===stage)&&(!channel||r.channel===channel)&&(!language||r.lang===language)&&(!review||needs(r)));
+  const {filtered,counts}=filterDesk(rows,filters);
   const overview=view==='overview', pipeline=view==='pipeline', activity=overview||pipeline||view==='inbox';
   const metrics=[
     ['Interactions',rows.length,Activity,'bg-blue-50 text-blue-600'],['Follow-ups',flagged.length,Inbox,'bg-amber-50 text-amber-700'],
@@ -170,15 +196,17 @@ export default function Desk({session,logout,lang,request,expired}){
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div><div className="text-sm font-medium text-slate-500">{config.clinic}</div><h1 className="mt-1 font-bold text-3xl tracking-tight">{views.find(v=>v[0]===view)[1]}</h1></div>
         <div className="flex items-center gap-2 flex-wrap">
-          {activity&&<select className={input} aria-label="Date range" value={days} onChange={e=>setDays(Number(e.target.value))}>{[7,14,30].map(n=><option value={n} key={n}>Last {n} days</option>)}</select>}
+          {activity&&<select className={input} aria-label="Date range" value={days} onChange={e=>changeFilters({days:Number(e.target.value)})}>{[7,14,30].map(n=><option value={n} key={n}>Last {n} days</option>)}</select>}
           <button className={button+' h-10'} disabled={loading||writing} onClick={()=>refresh()} title="Refresh" aria-label="Refresh"><RefreshCw size={16} className={loading?'animate-spin':''}/></button>
           {activity&&data&&<button className={blue} onClick={()=>{setError('');setEdit({});}} disabled={writing||loading}><Plus size={16}/>Log inquiry</button>}
         </div>
       </header>
-      {error&&!edit&&<div className="text-sm text-red-700 bg-red-50 rounded-xl p-4" role="alert">{error}</div>}
+      {error&&!edit&&<div className="flex gap-3 items-center justify-between text-sm text-red-700 bg-red-50 rounded-xl p-4" role="alert">{error}
+        <button type="button" className="font-semibold underline" onClick={()=>refresh()} disabled={writing||loading}>Refresh</button></div>}
       {saved&&<div className="fixed right-6 bottom-6 z-20 text-white flex items-center gap-2 bg-slate-900 px-5 py-3 rounded-2xl shadow-xl" role="status"><Check size={16}/>Saved</div>}
       {!data&&loading&&<div className="py-24 grid place-items-center"><LoaderCircle className="animate-spin text-blue-600" aria-label="Loading"/></div>}
       {data&&<>
+        {view!=='ads'&&Object.keys(drafts).length>0&&<button className="text-sm text-blue-700 font-medium underline" onClick={()=>go('ads')}>Review unsaved ad entries ({Object.keys(drafts).length})</button>}
         {activity&&issues.length>0&&<div role="status" className="flex items-center gap-3 text-sm rounded-xl bg-amber-50 border border-amber-200 p-4 text-amber-900">
           <CircleAlert size={18} className="shrink-0"/><span>{issues.map(c=>c+' feed '+status(sources,c).toLowerCase()).join(' · ')}. Counts include available records only.</span>
           <button className="font-semibold ml-auto underline" onClick={()=>go('connections')}>Details</button></div>}
@@ -206,19 +234,19 @@ export default function Desk({session,logout,lang,request,expired}){
         </>}
         {(view==='inbox'||pipeline)&&<section className={panel}>
           {pipeline&&<div className="p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-7 gap-2 border-b border-slate-100">
-            {stages.map(s=><button key={s} className={'text-left rounded-xl px-3 py-3 text-xs font-medium '+(stage===s?'text-blue-700 bg-blue-50':'bg-slate-50 text-slate-600')} onClick={()=>setStage(stage===s?'':s)}>{s}<strong className="block text-xl mt-1">{rows.filter(r=>r.stage===s).length}</strong></button>)}
+            {stages.map(s=><button key={s} className={'text-left rounded-xl px-3 py-3 text-xs font-medium '+(stage===s?'text-blue-700 bg-blue-50':'bg-slate-50 text-slate-600')} aria-pressed={stage===s} onClick={()=>changeFilters({stage:stage===s?'':s})}>{s}<strong className="block text-xl mt-1">{counts[s]}</strong></button>)}
           </div>}
           <div className="flex flex-wrap items-center gap-2 p-4">
-            {[[channel,setChannel,'All channels',channels],[stage,setStage,'All stages',stages],[language,setLanguage,'All languages',['EN','KO','-']]].map(([val,set,label,opts])=><select aria-label={label} key={label} value={val} onChange={e=>set(e.target.value)} className={input}><option value="">{label}</option>{opts.map(o=><option value={o} key={o}>{o==='-'?'Unknown':o}</option>)}</select>)}
-            <label className="flex items-center gap-2 p-2 text-sm"><input type="checkbox" className="size-4 accent-blue-600" checked={review} onChange={e=>setReview(e.target.checked)}/>Needs follow-up</label>
+            {[['channel','All channels',channels],['stage','All stages',stages],['language','All languages',['EN','KO','-']]].map(([key,label,opts])=><select aria-label={label} key={label} value={filters[key]} onChange={e=>changeFilters({[key]:e.target.value})} className={input}><option value="">{label}</option>{opts.map(o=><option value={o} key={o}>{o==='-'?'Unknown':o}</option>)}</select>)}
+            <label className="flex items-center gap-2 p-2 text-sm"><input type="checkbox" className="size-4 accent-blue-600" checked={review} onChange={e=>changeFilters({review:e.target.checked})}/>Needs follow-up</label>
             {(channel||stage||language||review)&&<button className="text-sm text-blue-700 font-medium p-2" onClick={()=>go(view)}>Clear filters</button>}
-            <span className="ml-auto text-sm text-slate-500">{filtered.length} records</span>
+            <span className="ml-auto text-sm text-slate-500">{filtered.length} {filtered.length===1?'record':'records'}</span>
           </div>
-          <List rows={filtered} edit={setEdit} empty="No matching activity. Adjust the filters or log an inquiry."/>
+          <List key={JSON.stringify(filters)} rows={filtered} edit={setEdit} empty="No matching activity. Adjust the filters or log an inquiry."/>
         </section>}
         {activity&&<p className="text-xs text-slate-500 leading-5">Updated {stamp(data.asOf)} PT · Counts reflect interactions, including manually logged inquiries. Booking stages and payments are entered by staff. Select a record to update it or open its source.</p>}
         {view==='connections'&&<Connections config={config} sources={sources}/>}
-        {['ads','offers','messages'].includes(view)&&<PortalMarketing request={request} expired={expired} key={view} view={view} config={config} rows={rows} ledger={data.ledger} save={save} writing={writing||loading} lang={lang}/>}
+        {['ads','offers','messages'].includes(view)&&<PortalMarketing drafts={drafts} setDrafts={setDrafts} request={request} expired={expired} key={view} view={view} config={config} rows={rows} ledger={data.ledger} save={save} writing={writing||loading} lang={lang}/>}
         {edit&&<Edit row={edit} config={config} close={()=>setEdit(null)} save={save} writing={writing||loading} error={error}/>}
       </>}
     </main>

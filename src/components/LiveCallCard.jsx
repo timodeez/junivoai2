@@ -14,7 +14,8 @@ const LiveCallCard = ({ t, call, selectedAgent, setSelectedAgent }) => {
   const isActive = callStatus === 'active';
   const isConnecting = callStatus === 'connecting';
   const isEnded = callStatus === 'ended';
-  const isError = callStatus === 'error';
+  const isBlocked = callStatus === 'blocked';
+  const isError = callStatus === 'error' || isBlocked;
   const canStart = !isActive && !isConnecting;
   const lines = (transcript || []).filter((l) => l.content).slice(-4);
   const scrollRef = useRef(null);
@@ -43,12 +44,21 @@ const LiveCallCard = ({ t, call, selectedAgent, setSelectedAgent }) => {
         <div className="mb-6">
           <p className="mb-2 text-xs font-semibold text-slate-500">{t.hero.selectAgent}</p>
           <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={t.hero.selectAgent}>
-            {AGENTS.map((agent) => (
+            {AGENTS.map((agent,index) => (
               <button
                 key={agent.id}
                 type="button"
                 role="radio"
                 aria-checked={selectedAgent === agent.id}
+                tabIndex={selectedAgent === agent.id ? 0 : -1}
+                onKeyDown={e=>{
+                  if(!['ArrowRight','ArrowDown','ArrowLeft','ArrowUp'].includes(e.key))return;
+                  e.preventDefault();
+                  const delta=['ArrowRight','ArrowDown'].includes(e.key)?1:-1;
+                  const next=(index+delta+AGENTS.length)%AGENTS.length;
+                  setSelectedAgent(AGENTS[next].id);
+                  e.currentTarget.parentElement.children[next].focus();
+                }}
                 onClick={() => setSelectedAgent(agent.id)}
                 className={`rounded-xl border px-4 py-2.5 text-sm font-semibold transition-colors ${
                   selectedAgent === agent.id
@@ -69,7 +79,7 @@ const LiveCallCard = ({ t, call, selectedAgent, setSelectedAgent }) => {
           {isActive && (agentTalking ? t.hero.agentSpeaking : t.hero.listening)}
           {isConnecting && t.hero.connecting}
           {isEnded && t.hero.callEnded}
-          {isError && <span className="text-red-600">{t.hero.errorOccurred}</span>}
+          {isError && <span className="text-red-600">{isBlocked?t.hero.micRequired:t.hero.errorOccurred}</span>}
           {callStatus === 'idle' && t.hero.tapToTry}
         </p>
       </div>

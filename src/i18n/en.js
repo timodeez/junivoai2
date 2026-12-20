@@ -129,7 +129,7 @@ const en = {
       tryAgain: "Try Again",
       agentSpeaking: "Agent is speaking...",
       listening: "Listening...",
-      micRequired: "Microphone access is required for the live demo.",
+      micRequired: "Allow microphone access in your browser settings, then try again. If this browser has no microphone support, open the demo in Safari or Chrome.",
       cancel: "Cancel connection",
       errorOccurred: "Couldn’t connect. Check microphone access and your connection, then try again.",
     },

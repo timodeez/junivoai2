@@ -16,7 +16,7 @@ const PricingPage = ({ t }) => (
                         key={i} 
                         className={`relative p-6 sm:p-8 xl:p-10 rounded-3xl border flex flex-col bg-white ${
                             i === 1 
-                            ? 'border-blue-600 ring-4 ring-blue-600/10 shadow-xl scale-[1.02] z-10' 
+                            ? 'border-blue-600 ring-4 ring-blue-600/10 shadow-xl lg:scale-[1.02] z-10'
                             : 'border-slate-200 shadow-sm'
                         }`}
                     >

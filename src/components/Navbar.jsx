@@ -19,14 +19,22 @@ const Navbar = ({ lang, setLang, t, currentPage, setCurrentPage }) => {
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef(null);
   const menuButton = useRef(null);
+  const headerRef = useRef(null);
   useEffect(() => { setMobileOpen(false); setMoreOpen(false); }, [currentPage]);
   useEffect(() => {
     if (!mobileOpen) return;
     const close = e => {
       if (e.key === 'Escape') { setMobileOpen(false); menuButton.current?.focus(); }
     };
+    const outside = e => { if (!headerRef.current?.contains(e.target)) setMobileOpen(false); };
     document.addEventListener('keydown', close);
-    return () => document.removeEventListener('keydown', close);
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    return () => {
+      document.removeEventListener('keydown', close);
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('focusin', outside);
+    };
   }, [mobileOpen]);
 
   useEffect(() => {
@@ -39,7 +47,7 @@ const Navbar = ({ lang, setLang, t, currentPage, setCurrentPage }) => {
   useEffect(() => {
     if (!moreOpen) return undefined;
     const close = (e) => { if (moreRef.current && !moreRef.current.contains(e.target)) setMoreOpen(false); };
-    const esc = (e) => { if (e.key === 'Escape') setMoreOpen(false); };
+    const esc = (e) => { if (e.key === 'Escape') { setMoreOpen(false); moreRef.current?.querySelector('button')?.focus(); } };
     document.addEventListener('mousedown', close);
     document.addEventListener('keydown', esc);
     return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
@@ -67,12 +75,12 @@ const Navbar = ({ lang, setLang, t, currentPage, setCurrentPage }) => {
   const moreActive = more.some((m) => m.page === currentPage);
 
   return (
-    <header
+    <header ref={headerRef}
       className={`fixed inset-x-0 top-0 z-50 transition-colors ${
         isScrolled || mobileOpen ? 'border-b border-slate-200 bg-white/95 backdrop-blur' : 'bg-transparent'
       }`}
     >
-      <nav className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:px-6" aria-label="Main">
+      <nav className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:px-6" aria-label={lang==='ko'?'메인 메뉴':'Main'}>
         <button type="button" onClick={() => go('home')} aria-label="JuniVo Ai home">
           <Logo />
         </button>

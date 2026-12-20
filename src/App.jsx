@@ -39,7 +39,14 @@ const App = () => {
 
   useEffect(() => {
     document.documentElement.lang = lang;
-  }, [lang]);
+    const titles = {
+      home:t.hero.status, product:t.nav.analytics, receptionist:t.nav.receptionist,
+      'sales-agent':t.nav.salesAgent, chatbot:t.nav.chatbot, solutions:t.nav.solutions,
+      pricing:t.nav.pricing, privacy:t.legal.privacy.title, terms:t.legal.terms.title,
+    };
+    // The portal sets its own title after session verification.
+    if (titles[currentPage]) document.title = titles[currentPage]+' | JuniVo Ai';
+  }, [lang,t,currentPage]);
 
   const setPage = useCallback((page) => {
     setCurrentPage(page);

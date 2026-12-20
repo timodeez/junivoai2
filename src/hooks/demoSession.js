@@ -1,5 +1,15 @@
+// Check for an existing browser block before requesting a live call token.
+// Browsers without the Permissions API still use Retell's normal mic prompt.
+export async function microphoneAvailable(browser) {
+  if (typeof browser?.mediaDevices?.getUserMedia !== 'function') return false;
+  try {
+    const permission = await browser.permissions?.query({name:'microphone'});
+    return permission?.state !== 'denied';
+  } catch { return true; }
+}
+
 // A single controller per attempt prevents cancelled calls from restarting later.
-export function beginDemo({agentId, loadSdk, fetchImpl = fetch, status, talking, transcript, timeout = 25000}) {
+export function beginDemo({agentId, loadSdk, checkMic = () => microphoneAvailable(navigator), fetchImpl = fetch, status, talking, transcript, timeout = 25000}) {
   const controller = new AbortController();
   let client;
   let finished = false;
@@ -15,6 +25,8 @@ export function beginDemo({agentId, loadSdk, fetchImpl = fetch, status, talking,
   }
 
   async function start() {
+    if (!await checkMic()) return finish('blocked');
+    if (finished) return;
     const { RetellWebClient } = await loadSdk();
     if (finished) return;
     const response = await fetchImpl('/api/create-web-call', {
@@ -38,7 +50,9 @@ export function beginDemo({agentId, loadSdk, fetchImpl = fetch, status, talking,
     client.on('agent_start_talking', () => { if (!finished) talking(true); });
     client.on('agent_stop_talking', () => { if (!finished) talking(false); });
     client.on('update', update => {
-      if (!finished && Array.isArray(update?.transcript)) transcript(update.transcript);
+      if (!finished && Array.isArray(update?.transcript)) {
+        transcript(update.transcript.filter(line=>typeof line?.content==='string'&&line.content.trim()).slice(-4));
+      }
     });
     await client.startCall({ accessToken: access_token, sampleRate: 24000 });
   }
