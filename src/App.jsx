@@ -31,6 +31,9 @@ const App = () => {
 
   const setLang = useCallback((next) => {
     setLangState(next);
+    const url = new URL(window.location.href);
+    url.searchParams.set('lang', next);
+    window.history.replaceState(window.history.state, '', url);
     try { window.localStorage?.setItem('lang', next); } catch { /* storage blocked */ }
   }, []);
 
@@ -41,14 +44,16 @@ const App = () => {
   const setPage = useCallback((page) => {
     setCurrentPage(page);
     const path = PAGE_ROUTES[page] || '/';
-    window.history.pushState({ page }, '', path);
+    window.history.pushState({ page }, '', path + (lang === 'ko' ? '?lang=ko' : '?lang=en'));
     window.scrollTo(0, 0);
-  }, []);
+  }, [lang]);
 
   useEffect(() => {
     const handlePopState = (e) => {
       const page = e.state?.page || getPageFromPath(window.location.pathname);
       setCurrentPage(page);
+      setLangState(initialLang());
+      if (window.location.hash) return;
       window.scrollTo(0, 0);
     };
     window.addEventListener('popstate', handlePopState);
@@ -56,7 +61,7 @@ const App = () => {
   }, []);
 
   if (currentPage === 'login' || currentPage === 'dashboard') {
-    return <Suspense fallback={<div className="min-h-screen bg-slate-50" />}><Portal lang={lang} setLang={setLang} /></Suspense>;
+    return <Suspense fallback={<div className="min-h-screen grid place-items-center bg-slate-50" role="status">{lang === "ko" ? "불러오는 중…" : "Loading…"}</div>}><Portal lang={lang} setLang={setLang} /></Suspense>;
   }
 
   const renderPage = () => {
@@ -69,18 +74,18 @@ const App = () => {
       case 'pricing': return <PricingPage t={t} />;
       case 'privacy': return <LegalPage t={t} doc="privacy" />;
       case 'terms': return <LegalPage t={t} doc="terms" />;
-      default: return <HomePage t={t} setPage={setPage} />;
+      default: return <HomePage lang={lang} t={t} setPage={setPage} />;
     }
   };
 
   return (
     <div className={`min-h-screen overflow-x-hidden bg-white font-sans text-slate-900 ${lang === 'ko' ? 'lang-ko' : ''}`}>
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-md focus:bg-white focus:px-3 focus:py-2 focus:shadow">
-        Skip to content
+        {lang === 'ko' ? '본문 바로가기' : 'Skip to content'}
       </a>
       <Navbar lang={lang} setLang={setLang} t={t} currentPage={currentPage} setCurrentPage={setPage} />
       <main id="main" className="bg-white">
-        <Suspense fallback={<div className="min-h-[60vh]" />}>{renderPage()}</Suspense>
+        <Suspense fallback={<div className="min-h-[60vh] grid place-items-center" role="status">{lang === "ko" ? "불러오는 중…" : "Loading…"}</div>}>{renderPage()}</Suspense>
       </main>
       <Footer t={t} setPage={setPage} />
     </div>

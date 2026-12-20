@@ -3,7 +3,7 @@ import { MessageSquare, Zap, BarChart3, Globe, X, Menu, ChevronDown } from 'luci
 import { CALENDAR_URL } from '../config.js';
 
 export const Logo = ({ dark = false }) => (
-  <span className="flex items-center gap-2">
+  <span className="flex shrink-0 items-center gap-2 whitespace-nowrap">
     <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600">
       <Zap className="h-4 w-4 fill-current text-white" aria-hidden="true" />
     </span>
@@ -18,6 +18,16 @@ const Navbar = ({ lang, setLang, t, currentPage, setCurrentPage }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef(null);
+  const menuButton = useRef(null);
+  useEffect(() => { setMobileOpen(false); setMoreOpen(false); }, [currentPage]);
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const close = e => {
+      if (e.key === 'Escape') { setMobileOpen(false); menuButton.current?.focus(); }
+    };
+    document.addEventListener('keydown', close);
+    return () => document.removeEventListener('keydown', close);
+  }, [mobileOpen]);
 
   useEffect(() => {
     const onScroll = () => setIsScrolled(window.scrollY > 8);
@@ -102,7 +112,7 @@ const Navbar = ({ lang, setLang, t, currentPage, setCurrentPage }) => {
         </div>
 
         <div className="hidden items-center gap-4 lg:flex">
-          <a href="/login" className="text-sm font-semibold text-slate-700 hover:text-blue-600">{lang === 'ko' ? '로그인' : 'Log in'}</a>
+          <a href={`/login?lang=${lang}`} className="text-sm font-semibold text-slate-700 hover:text-blue-600">{lang === 'ko' ? '로그인' : 'Log in'}</a>
           <button
             type="button"
             onClick={toggleLang}
@@ -117,24 +127,24 @@ const Navbar = ({ lang, setLang, t, currentPage, setCurrentPage }) => {
           </a>
         </div>
 
-        <div className="flex items-center gap-3 lg:hidden">
-          <a href="/login" className="text-sm font-semibold text-slate-700 hover:text-blue-600">{lang === 'ko' ? '로그인' : 'Log in'}</a>
+        <div className="flex items-center gap-1 sm:gap-3 lg:hidden">
+          <a href={`/login?lang=${lang}`} className="text-sm font-semibold text-slate-700 hover:text-blue-600">{lang === 'ko' ? '로그인' : 'Log in'}</a>
           <button
             type="button"
             onClick={toggleLang}
-            className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-bold text-slate-500"
+            className="min-h-10 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-bold text-slate-500"
             aria-label={lang === 'en' ? '한국어로 보기' : 'View in English'}
           >
             {lang === 'en' ? 'KR' : 'EN'}
           </button>
-          <button type="button" onClick={() => setMobileOpen((o) => !o)} className="p-1 text-slate-900" aria-expanded={mobileOpen} aria-label={t.nav.menu}>
+          <button ref={menuButton} type="button" onClick={() => setMobileOpen((o) => !o)} className="p-2 text-slate-900" aria-expanded={mobileOpen} aria-label={t.nav.menu}>
             {mobileOpen ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
           </button>
         </div>
       </nav>
 
       {mobileOpen && (
-        <div className="border-t border-slate-100 bg-white px-5 pb-6 pt-2 lg:hidden">
+        <div className="max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain border-t border-slate-100 bg-white px-5 pb-6 pt-2 lg:hidden">
           <div className="flex flex-col">
             {[...primary, ...more].map(({ page, label }) => (
               <button

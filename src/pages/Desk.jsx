@@ -122,7 +122,13 @@ export default function Desk({session,logout,lang,request,expired}){
     setWriting(true);setError('');setSaved(false);
     try{
       const next=await request('save',{change,revision:data.revision});
-      setData(current=>({...current,...next}));setSaved(true);return true;
+      setData(current => {
+        // A later SMS can reopen an older follow-up. An unrelated save returns
+        // raw saved flags, so retain the reconciled flags for unchanged rows.
+        const updates={...next.updates,...current.updates};
+        if(change.type==='update')updates[change.id]=next.updates[change.id];
+        return {...current,...next,updates};
+      });setSaved(true);return true;
     } catch(e) {
       if(e.status===401)expired();
       else setError(e.status===409?'Another tab saved a change. Close the editor, refresh and try again.':e.status===400?'Check the values and try again.':'Couldn’t save. Check your connection and try again.');
@@ -141,11 +147,16 @@ export default function Desk({session,logout,lang,request,expired}){
     ['Booked or later',rows.filter(r=>['Booked','Showed','Paid'].includes(r.stage)).length,CalendarCheck2,'bg-violet-50 text-violet-600'],
     ['Collected',cash(rows.reduce((n,r)=>n+r.revenue,0)),BarChart3,'bg-teal-50 text-teal-700']
   ];
-  return <div className="min-h-screen bg-[#f5f7fb] text-slate-900 lg:flex">
+  return <div lang="en" className="min-h-screen font-sans bg-[#f5f7fb] text-slate-900 lg:flex">
     <aside className="lg:sticky lg:top-0 lg:h-screen lg:w-60 shrink-0 bg-white border-r border-b border-slate-200 flex flex-col">
-      <div className="p-5 lg:px-6 lg:py-7 flex items-center justify-between"><a href="/"><Logo/></a><button className={button+' lg:hidden'} onClick={logout}><LogOut size={15}/>Log out</button></div>
+      <div className="p-5 lg:px-6 lg:py-7 flex items-center justify-between"><a href={lang==="ko"?"/?lang=ko":"/?lang=en"}><Logo/></a><button className={button+' lg:hidden'} onClick={logout}><LogOut size={15}/>Log out</button></div>
       <div className="hidden lg:block px-6 pt-6 pb-3 text-xs font-semibold tracking-widest uppercase text-slate-500">Workspace</div>
-      <nav aria-label="Dashboard" className="flex lg:flex-col overflow-x-auto gap-1 px-3 pb-3">
+      <label className="flex items-center gap-3 px-5 pb-4 lg:hidden text-sm font-medium text-slate-600">Workspace
+        <select aria-label="Workspace section" value={view} onChange={e=>go(e.target.value)} className={input+' min-w-0 flex-1 text-base'}>
+          {views.map(([name,label])=><option key={name} value={name}>{label}{name==='inbox'&&flagged.length?' ('+flagged.length+')':''}</option>)}
+        </select>
+      </label>
+      <nav aria-label="Dashboard" className="hidden lg:flex flex-col overflow-y-auto gap-1 px-3 pb-3">
         {views.map(([name,label,Icon])=><button key={name} aria-current={view===name?'page':undefined} onClick={()=>go(name)}
           className={'flex items-center gap-3 rounded-xl px-3 py-3.5 text-sm whitespace-nowrap font-medium '+(view===name?'bg-blue-50 text-blue-700':'text-slate-600 hover:bg-slate-50')}>
           <Icon size={18}/>{label}{name==='inbox'&&flagged.length>0&&<span className="ml-auto rounded-lg bg-blue-100 text-blue-800 text-xs px-2 py-0.5">{flagged.length}</span>}</button>)}
@@ -173,9 +184,9 @@ export default function Desk({session,logout,lang,request,expired}){
           <button className="font-semibold ml-auto underline" onClick={()=>go('connections')}>Details</button></div>}
         {overview&&<>
           <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
-            {metrics.map(([label,value,Icon,color])=><div key={label} className={panel+' p-4 sm:p-5'}>
+            {metrics.map(([label,value,Icon,color])=><div key={label} className={panel+' min-w-0 p-3 sm:p-5'}>
               <div className={'w-fit p-2.5 rounded-xl '+color}><Icon size={19}/></div>
-              <div className="mt-4 text-xs sm:text-sm font-medium text-slate-500">{label}</div><div className="mt-1 text-2xl sm:text-3xl break-words tracking-tight font-semibold tabular-nums">{value}</div>
+              <div className="mt-4 text-xs sm:text-sm font-medium text-slate-500">{label}</div><div className={'mt-1 break-words tracking-tight font-semibold tabular-nums '+(String(value).length>10?'text-sm sm:text-xl':String(value).length>6?'text-lg sm:text-2xl':'text-2xl sm:text-3xl')}>{value}</div>
             </div>)}
           </div>
           <div className="grid gap-5 xl:grid-cols-[minmax(0,1.8fr)_minmax(270px,1fr)] items-start">
@@ -194,19 +205,20 @@ export default function Desk({session,logout,lang,request,expired}){
           </div>
         </>}
         {(view==='inbox'||pipeline)&&<section className={panel}>
-          {pipeline&&<div className="p-4 grid grid-cols-3 md:grid-cols-4 xl:grid-cols-7 gap-2 border-b border-slate-100">
+          {pipeline&&<div className="p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-7 gap-2 border-b border-slate-100">
             {stages.map(s=><button key={s} className={'text-left rounded-xl px-3 py-3 text-xs font-medium '+(stage===s?'text-blue-700 bg-blue-50':'bg-slate-50 text-slate-600')} onClick={()=>setStage(stage===s?'':s)}>{s}<strong className="block text-xl mt-1">{rows.filter(r=>r.stage===s).length}</strong></button>)}
           </div>}
           <div className="flex flex-wrap items-center gap-2 p-4">
             {[[channel,setChannel,'All channels',channels],[stage,setStage,'All stages',stages],[language,setLanguage,'All languages',['EN','KO','-']]].map(([val,set,label,opts])=><select aria-label={label} key={label} value={val} onChange={e=>set(e.target.value)} className={input}><option value="">{label}</option>{opts.map(o=><option value={o} key={o}>{o==='-'?'Unknown':o}</option>)}</select>)}
             <label className="flex items-center gap-2 p-2 text-sm"><input type="checkbox" className="size-4 accent-blue-600" checked={review} onChange={e=>setReview(e.target.checked)}/>Needs follow-up</label>
+            {(channel||stage||language||review)&&<button className="text-sm text-blue-700 font-medium p-2" onClick={()=>go(view)}>Clear filters</button>}
             <span className="ml-auto text-sm text-slate-500">{filtered.length} records</span>
           </div>
           <List rows={filtered} edit={setEdit} empty="No matching activity. Adjust the filters or log an inquiry."/>
         </section>}
         {activity&&<p className="text-xs text-slate-500 leading-5">Updated {stamp(data.asOf)} PT · Counts reflect interactions, including manually logged inquiries. Booking stages and payments are entered by staff. Select a record to update it or open its source.</p>}
         {view==='connections'&&<Connections config={config} sources={sources}/>}
-        {['ads','offers','messages'].includes(view)&&<PortalMarketing key={view} view={view} config={config} rows={rows} ledger={data.ledger} save={save} writing={writing||loading} lang={lang}/>}
+        {['ads','offers','messages'].includes(view)&&<PortalMarketing request={request} expired={expired} key={view} view={view} config={config} rows={rows} ledger={data.ledger} save={save} writing={writing||loading} lang={lang}/>}
         {edit&&<Edit row={edit} config={config} close={()=>setEdit(null)} save={save} writing={writing||loading} error={error}/>}
       </>}
     </main>

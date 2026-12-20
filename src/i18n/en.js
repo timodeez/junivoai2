@@ -130,9 +130,17 @@ const en = {
       agentSpeaking: "Agent is speaking...",
       listening: "Listening...",
       micRequired: "Microphone access is required for the live demo.",
-      errorOccurred: "Something went wrong. Please try again.",
+      cancel: "Cancel connection",
+      errorOccurred: "Couldn’t connect. Check microphone access and your connection, then try again.",
     },
     product: {
+      analytics: {
+        title: "See which calls need a reply",
+        body: "Review what a caller asked, what the receptionist answered and where your team needs to step in.",
+        points: ["Find an interaction by time and language", "Distinguish a booking link from a confirmed visit", "Update follow-up and payment status"],
+        sample: "Call analytics · Sample data", calls: "Calls recorded today", latency: "Average response time", sentiment: "Positive sentiment", review: "Calls needing review", conversion: "Booking conversion rate",
+        summary: "Example call summary", text: "The caller asked about consultations next week and agreed to receive a booking link by text. The link was sent."
+      },
         title: "Every Conversation. Recorded. Analyzed. Optimized.",
         subtitle: "Every call is automatically recorded, transcribed, and analyzed by AI. Know exactly what's being said, how your customers feel, and where revenue is being lost — in real time.",
         features: [
@@ -142,6 +150,7 @@ const en = {
         ]
     },
     solutions: {
+      insight: "Industry insight", sample: "Sample conversation", call: "How JuniVo answers a call",
         title: "Built for Your Industry",
         subtitle: "JuniVo isn't a one-size-fits-all tool. Each AI agent is pre-trained on the specific workflows, compliance requirements, and customer journeys of your industry.",
         tabs: ["Medical & Med Spa", "Legal", "Home Services", "Real Estate"],

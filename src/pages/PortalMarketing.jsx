@@ -169,8 +169,25 @@ function Ads({config, ledger, save, writing}) {
   </div>;
 }
 
-function Offers({config, lang}) {
+function Offers({config, lang, request, expired}) {
   const [ko, setKo] = useState(/^ko/i.test(lang));
+  const [intro,setIntro] = useState('');
+  const [drafting,setDrafting] = useState(false);
+  const [warning,setWarning] = useState('');
+  function resetIntro() { setIntro(''); setWarning(''); setCopied(''); }
+  async function generate() {
+    if (drafting) return;
+    setDrafting(true); setWarning(''); setCopied('');
+    try {
+      const result = await request('draft',{offer:offer.code, language:ko?'ko':'en'});
+      setIntro(result.intro);
+    } catch(error) {
+      if (error.status===401) return expired();
+      setWarning([429,409].includes(error.status)
+        ? 'Wait 30 seconds between drafts. The team can request up to 20 per Pacific day.'
+        : 'Couldn’t generate a new opening. Your current draft is still available.');
+    } finally { setDrafting(false); }
+  }
   const [copied, setCopied] = useState('');
   const [index, setIndex] = useState(0);
   const [cost, setCost] = useState('');
@@ -178,9 +195,10 @@ function Offers({config, lang}) {
   const offer = config.offers[index];
   if (!offer) return <section className={card}>No offers configured.</section>;
   const {name, price, n, word} = offer;
-  const copy = ko
+  const template = ko
     ? config.clinic + '의 ' + name + ' ' + n + '회 패키지는 총 ' + money(price) + '입니다. 패키지 구성과 예약 방법이 궁금하시면 메시지로 ' + word + '를 보내 주세요.'
     : name + ' at ' + config.clinic + ' · ' + n + ' sessions for ' + money(price) + ' total. Message ' + word + ' for package details and booking options.';
+  const copy = intro ? intro+'\n\n'+template : template;
   const limit = price * (1-Number(margin)/100) - Number(cost);
   return <div className="min-w-0 space-y-4">
     <section className={card}>
@@ -189,14 +207,22 @@ function Offers({config, lang}) {
         <Link href={config.packages}>Package menu</Link>
       </div>
       <div className="mt-4 grid gap-3 sm:grid-cols-3">
-        {config.offers.map((o,i) => <button key={o.code} aria-pressed={index===i} className={'rounded-xl border p-4 text-left '+(index===i ? 'border-blue-500 bg-blue-50' : 'border-slate-200 hover:bg-slate-50')} onClick={() => { setIndex(i); setCost(''); setCopied(''); }}>
+        {config.offers.map((o,i) => <button disabled={drafting} key={o.code} aria-pressed={index===i} className={'rounded-xl border p-4 text-left '+(index===i ? 'border-blue-500 bg-blue-50' : 'border-slate-200 hover:bg-slate-50')} onClick={() => { setIndex(i); setCost(''); resetIntro(); }}>
           <span className="text-xs font-semibold text-blue-700">{o.code} · {o.word}</span>
           <strong className="mt-1 block text-base text-slate-900">{o.name}</strong>
           <span className={note}>{o.n} sessions · {money(o.price)} total</span>
         </button>)}
       </div>
-      <div className="mt-5 flex flex-wrap gap-2">{['English','한국어'].map((l,i) => <button key={l} className={ko===!!i ? primary : button} onClick={() => {setKo(!!i); setCopied('');}}>{l}</button>)}</div>
-      <p lang={ko?'ko':'en'} className="my-4 rounded-xl bg-slate-50 p-4 leading-7 text-slate-800">{copy}</p>
+      <div className="mt-5 flex flex-wrap gap-2">{['English','한국어'].map((l,i) => <button disabled={drafting} key={l} className={ko===!!i ? primary : button} onClick={() => {setKo(!!i); resetIntro();}}>{l}</button>)}</div>
+      {config.draftsEnabled&&<div className="mt-4 space-y-2">
+        <div className="flex flex-wrap gap-2">
+          <button className={button} disabled={drafting} onClick={generate}>{drafting?'Writing…':'Draft a new opening'}</button>
+          {intro&&<button className={button} disabled={drafting} onClick={resetIntro}>Use original</button>}
+        </div>
+        <p className={note}>Uses OpenAI API credits. Only the public product name and language are sent. Review the draft before use. Nothing is published.</p>
+        {warning&&<p role="alert" className="text-sm text-amber-800">{warning}</p>}
+      </div>}
+      <p role="status" lang={ko?'ko':'en'} className="whitespace-pre-line my-4 rounded-xl bg-slate-50 p-4 leading-7 text-slate-800">{copy}</p>
       <div className="flex flex-wrap items-center gap-2">
         <button className={button} onClick={async () => {try {await navigator.clipboard.writeText(copy); setCopied('Copied');} catch {setCopied('Select the text above to copy.');}}}><Copy size={15}/>Copy draft</button>
         <Link href={config.meta}>Ads Manager</Link><span role="status" className={note}>{copied}</span>
@@ -251,9 +277,9 @@ function Messages({config}) {
   </div>;
 }
 
-export default function PortalMarketing({view,config,ledger=[],save,writing,lang}) {
+export default function PortalMarketing({view,config,ledger=[],save,writing,lang,request,expired}) {
   if (view === 'ads') return <Ads config={config} ledger={ledger} save={save} writing={writing}/>;
-  if (view === 'offers') return <Offers config={config} lang={lang}/>;
+  if (view === 'offers') return <Offers config={config} lang={lang} request={request} expired={expired}/>;
   if (view === 'messages') return <Messages config={config}/>;
   return null;
 }

@@ -8,11 +8,11 @@ import { Section, SectionHeader, Placeholder, CheckList, Eyebrow } from '../comp
 const STEP_ICONS = [Phone, BookOpen, MessageSquare, UserCheck];
 const FEATURE_ICONS = [Moon, Languages, CalendarCheck, ShieldCheck, PhoneForwarded, FileText];
 
-const HomePage = ({ t, setPage }) => {
+const HomePage = ({ lang, t, setPage }) => {
   const h = t.home;
   return (
     <>
-      <HeroSection t={t} />
+      <HeroSection lang={lang} t={t} />
 
       {/* How a call goes */}
       <Section id="how-it-works" className="bg-white">

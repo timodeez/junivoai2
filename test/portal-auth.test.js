@@ -9,7 +9,7 @@ const MINUTE = 60000;
 const manual = { type: 'manual', channel: 'Instagram', lang: 'EN', campaign: 'SP01',
   stage: 'New', revenue: 0, resolved: false };
 
-function fixture(overrides = {}, withStore = true) {
+function fixture(overrides = {}, withStore = true, draftProvider) {
   let clock = Date.UTC(2026, 9, 8, 18);
   let feedCount = 0;
   let failMail = false;
@@ -29,6 +29,7 @@ function fixture(overrides = {}, withStore = true) {
     },
   };
   const fetchImpl = async (url, init) => {
+    if (url === 'https://api.openai.com/v1/responses' && draftProvider) return draftProvider(init);
     if (url !== 'https://api.resend.com/emails' || init.method !== 'POST' || init.redirect !== 'error'
         || init.headers.Authorization !== 'Bearer ' + env.RESEND_API_KEY) throw new Error();
     if (failMail) throw new Error('private-provider-detail');
@@ -285,4 +286,52 @@ test('new sessions evict the oldest after five and a fresh sign-in rotates the b
   assert.equal(response.code, 200);
   assert.equal((await f.send({ action: 'session' }, sid)).code, 401);
   assert.equal((await f.send({ action: 'session' }, response.cookie(SESSION))).code, 200);
+});
+
+const draft = {action:'draft',language:'ko',offer:'SP01'};
+test('drafts are disabled without a key and require a signed-in user',async()=>{
+  const f=fixture();
+  assert.equal((await f.send(draft)).code,401);
+  const sid=await f.login();
+  assert.equal((await f.send({action:'session'},sid)).body.config.draftsEnabled,false);
+  assert.equal((await f.send(draft,sid)).code,503);
+  assert.equal(f.rows.has('draft-quota'),false);
+});
+
+test('drafts allow fixed package names only, bound usage, no inbox data and no saved responses',async()=>{
+  let calls=0;
+  const f=fixture({OPENAI_API_KEY:'fake-key'},true,async init=>{
+    assert.equal(init.headers.Authorization,'Bearer fake-key');
+    assert.equal(init.redirect,'error');
+    const body=JSON.parse(init.body);
+    assert.equal(body.store,false);assert.equal(body.max_output_tokens,100);
+    assert.deepEqual(JSON.parse(body.input),{product:'LaseMD Ultra',language:'Korean'});
+    assert.ok(!init.body.includes(EMAIL));
+    calls++;
+    return {ok:true,json:async()=>({status:'completed',output:[{type:'message',content:[{type:'output_text',text:'패키지가 궁금하신가요?'}]}]})};
+  });
+  const sid=await f.login();
+  for(const patch of [{language:'xx'},{offer:'any'},{message:'extra'}]){
+    assert.equal((await f.send({...draft,...patch},sid)).code,400);
+  }
+  const results=await Promise.all([f.send(draft,sid),f.send(draft,sid)]);
+  assert.deepEqual(results.map(r=>r.code).sort(),[200,409]);
+  assert.deepEqual(results.find(r=>r.code===200).body,{ok:true,intro:'패키지가 궁금하신가요?'});
+  assert.equal((await f.send(draft,sid)).code,429);
+  assert.equal(calls,1);assert.equal(f.feedCount(),0);assert.equal(f.rows.has('desk'),false);
+  f.rows.get('draft-quota').data.count=20;
+  f.advance(2*MINUTE);
+  assert.equal((await f.send(draft,sid)).code,429);
+  assert.equal(calls,1);
+});
+
+test('drafts hide provider details and reject numbers in generated openings',async()=>{
+  for (const provider of [
+    async()=>{throw Error('provider-detail');},
+    async()=>({ok:true,json:async()=>({status:'completed',output:[{type:'message',content:[{type:'output_text',text:'50% 할인'}]}]})}),
+  ]) {
+    const f=fixture({OPENAI_API_KEY:'fake-key'},true,provider);
+    const response=await f.send(draft,await f.login());
+    assert.equal(response.code,503);assert.deepEqual(response.body,{ok:false,error:'unavailable'});
+  }
 });

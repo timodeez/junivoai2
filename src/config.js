@@ -8,6 +8,6 @@ export const CONTACT_EMAIL = 'privacy@junivoai.com';
 // ALLOWED_AGENTS in api/create-web-call.js and server.js. Never put a phone
 // agent here (e.g. the SkinPress KR phone clone).
 export const AGENTS = [
-  { id: 'agent_b102f121a6b37b2e6a4b4a1f79', name: 'EN', label: '🇺🇸 English' },
-  { id: 'agent_05f11e21300b9eed83d7b4a89e', name: 'KR', label: '🇰🇷 한국어' },
+  { id: 'agent_b102f121a6b37b2e6a4b4a1f79', name: 'EN', label: 'English' },
+  { id: 'agent_05f11e21300b9eed83d7b4a89e', name: 'KR', label: '한국어' },
 ];
