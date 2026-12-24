@@ -34,6 +34,7 @@ export function beginDemo({agentId, loadSdk, checkMic = () => microphoneAvailabl
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ agent_id: agentId }),
     });
+    if (response.status === 503) return finish('paused');
     if (response.status === 429) return finish('limit');
     if (!response.ok) return finish('error');
     const { access_token } = await response.json();

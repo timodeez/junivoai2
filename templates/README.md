@@ -1,51 +1,59 @@
-# Adding a new business
+# JuniVo receptionist onboarding
 
-18 industry packs live in `industries/`. Each one holds the receptionist's name and tone, what
-callers ask, what counts as urgent or as a 911 call, legal limits, sample calls and tests.
-A business file adds that client's own facts. The engine joins the two into one Retell agent.
+Generate English practice calls and private client drafts locally. The builder makes no network requests, sends no messages and changes no agent, phone line, dashboard or deployment. Retell simulations and phone calls are separate and may consume credits.
 
-## Steps
+## Get a practice pack
 
-1. **Get the questions.** `npm run client:new -- dental` writes `out/dental/intake.md`: what to ask
-   the client, plus the emergency wording they must approve.
-2. **Write the business file.** Copy `businesses/_example.json` to `businesses/<name>.json` and fill
-   it in. `answers` holds their replies to the industry questions. That file has real client
-   details, so git ignores everything in `businesses/` except the example.
-3. **Build.** `npm run client:new -- businesses/<name>.json`. It lists anything still missing.
-4. **Import** `out/<id>/agent.json` in Retell (Agents, Import), and `out/<id>/tests.json` under
-   Simulation. Run the tests, then make one real call. Tests use Retell credit.
-5. **Build again with the new agent id:** `npm run client:new -- businesses/<name>.json --agent agent_...`
-   and open `out/<id>/settings.md`. It has the two entries to add in Vercel: the dashboard login
-   (`PORTAL_CLIENTS`) and staff alerts (`ALERT_ROUTES`). Redeploy.
-6. **Publish** the agent, attach the phone number, and place a test callback the client knows about.
+Run these commands at the project root.
 
-Alerts come before the phone number: until `ALERT_ROUTES` has the client, their callback emails are
-refused rather than sent to another business.
-
-## Also showing a client in ChatDash (optional)
-
-1. ChatDash: Agents, Add Agent, Connect External Agent, Retell AI, then pick the new agent.
-2. Clients, New Client: name, login ID and a password you give them. Then Assigned Agents, Assign Agent.
-   An agent can belong to only one client, and a client sees only the agents assigned to it.
-3. Set what they see under Client access. ChatDash fills in the agent's webhook in Retell; leave it.
-   Our staff alerts use a separate after-call function, so both can run. Confirm with one test callback.
-
-## Commands
-
-| Command | What it does |
+| Command | Result |
 | --- | --- |
-| `npm run templates:check` | Checks all packs, and prints size and cost per minute |
-| `npm run client:new -- --all` | Builds all 18 demo agents |
-| `npm run client:new -- dental --web` | A website demo that can never dial or text anyone |
-| `node templates/site.mjs` | Copies the packs' public wording to the website |
+| `npm run templates:check` | Check the industry packs, call flows and estimated costs |
+| `npm run client:new -- dental` | Build the fictional dental practice pack |
+| `npm run client:new -- --all` | Build all 18 practice packs |
+| `npm run client:new -- dental --web` | Build the fictional website variant under `out/dental-web` |
+| `node --test test/client-build.test.js` | Exercise the generator with synthetic data and no calls |
 
-## Good to know
+In `templates/out/<industry>/`, start with `intake.md` and `starter.json`. The checklist includes the industry questions, emergency wording and source links. The blank starter has the matching answer keys. Review the greeting and flow in `agent.json`, read the receptionist instructions in `rulebook.md` and inspect the caller scripts in `tests.json`.
 
-- Demo agents are named "TEMPLATE ...", stop after five minutes and never alert anyone.
-- The receptionist takes requests; it can't see a calendar or book. Never promise otherwise.
-- Booking texts and transfers are off unless the business file turns them on. The transfer number
-  must not be one that forwards back to the receptionist.
-- Costs come from list prices in `core/cost.mjs`, with the date they were checked.
-- Rules for writing a new pack are in `AUTHORING.md`.
-- A client's follow-ups in the dashboard show the caller's name, number and preferred time. SkinPress keeps
-  its own setup: it opens the call in Retell instead.
+Practice builds use fictional data, include no active texting, transfer or post-call notification tools and have a five-minute agent limit. The website token endpoint uses a separate, shorter limit. When `--web` receives a private file, only its industry selects the practice pack. Both the agent and tests use the fictional business. Website builds never emit client settings. See [website demos](../docs/website-demos.md).
+
+## Prepare one client
+
+1. Copy the matching blank starter to `templates/businesses/<id>.json`. Use a unique permanent ID with at most 40 lowercase letters, numbers and single hyphens. The ID must match the filename. Avoid industry folder names, system device names and reserved IDs. Never reuse an ID from a retired client. Leave the tracked `_example.json` fictional and unchanged.
+2. Complete the business name, city, seven days of hours, IANA time zone such as `America/Los_Angeles`, public phone number, website and spoken website. Give both address forms or leave both blank for a mobile service. Add at least one service, policy and FAQ. Fill in every required answer and record who approved the emergency wording. The answers are for intake review. Put approved caller-facing facts into the services, policies, hours and FAQs as well.
+3. Verify `alertEmail` and each unique `logins` address. Keep the default callback mode and `transfer: null` unless the business explicitly enables a route. See below for those options.
+4. Run `npm run client:new -- businesses/<id>.json`. The builder validates the entire input batch before writing. A failed validation leaves previous files untouched. Disregard those files until a successful run. Each successful rerun replaces the active folder and retains its previous contents under `templates/out/.previous-*`. Keep those backups private.
+5. Review the draft in `templates/out/<id>/`. If authorized to import, use an unpublished Retell draft, verify that no number is attached and check provider settings against the approved facts. The first settings file contains instructions only.
+6. After verifying the assigned agent ID, run `npm run client:new -- businesses/<id>.json --agent <agent_id>`. Review both JSON snippets in `settings.md` against the current live registry and staff destinations. The local check sees only environment variables available to this process. It cannot confirm remote ownership, routing, A2P registration or whether a number forwards elsewhere.
+7. Follow [client isolation and staff alerts](../docs/client-isolation.md) before any cutover. Keep the dashboard and alert entries together. Verify consent handling, the correct client login, a refused callback and a corrected number in an approved test. Confirm any spending and live changes separately.
+
+Git ignores private business files and the entire output tree. Keep actual contact lists and settings out of tracked examples, public branches and browser assets. Share only the intended practice folder, never a complete output directory containing client data.
+
+## Optional routing
+
+| Field | Required values |
+| --- | --- |
+| `booking` | Default `{"mode":"callback"}`. For a single consented booking link use `{"mode":"link","url":"https://…","textingNumber":"…"}` with a verified HTTPS booking page and texting line. |
+| `transfer` | Default `null`. To enable a staffed line, supply `number`, `label` and `hours`. Verify that it is separate from the main and texting lines and cannot route back to the AI. |
+
+The receptionist cannot see a calendar or promise a booking. Use a verified ten-digit North American number or its +1 form. Sending a link requires a clear yes to the specific text request. A staff review alert alone never authorizes a callback. A caller must request or accept the callback and confirm the read-back number. Staff must check the latest consent and number before calling. Never substitute caller ID.
+
+For additional industries, follow [the authoring guide](AUTHORING.md). Recheck the rates in `core/cost.mjs` before quoting a client.
+
+## Estimate usage before quoting
+
+Check [Retell's price table](https://www.retellai.com/pricing) and the actual voice and carrier in the workspace. The estimates assume GPT 6.1 Terra at the standard rate, prompts within the included allowance, ElevenLabs Flash for Hailey and US local Twilio for phone calls. A different voice engine, destinations, long prompts, analysis, SMS, add-ons and fixed fees can change the invoice.
+
+| Component | USD per minute |
+| --- | ---: |
+| Voice infrastructure | 0.055 |
+| Model | 0.032 |
+| ElevenLabs Flash | 0.040 |
+| Safety guardrails | 0.005 |
+| PII removal | 0.010 |
+| Web subtotal | 0.142 |
+| US local telephony | 0.015 |
+| US phone total | 0.157 |
+
+A platform voice at $0.015 per minute brings the same phone estimate to $0.132. Compare pronunciation and interruptions with the business before changing the voice. The estimate does not authorize spending or imply the example agents have passed real calls.

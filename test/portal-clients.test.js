@@ -35,6 +35,7 @@ function quiet(fn) {
 function fixture(env = { ...base }) {
   const rows = new Map();
   const codes = new Map();
+  const workspaces = new Map();
   const asked = [];
   const broken = new Set();
   const store = {
@@ -60,15 +61,16 @@ function fixture(env = { ...base }) {
     // A provider that ignores the filter and returns every client's calls.
     return reply({ has_more: false, items: agents.map((agent_id, i) => ({ agent_id, call_id: 'call_' + i, call_type: 'phone_call',
       direction: 'inbound', call_status: 'ended', start_timestamp: NOW - 60000, call_analysis: { call_successful: true,
-        custom_analysis_data: { needs_staff_followup: i > 1, caller_name: 'Caller ' + agent_id, callback_number: '1-619-555-010' + i, service: 'cleaning' } } })) });
+        custom_analysis_data: { needs_staff_followup: i > 1, callback_confirmed: true, caller_name: 'Caller ' + agent_id, callback_number: '1-619-555-010' + i, service: 'cleaning' } } })) });
   };
   let clock = NOW;
   const handler = makePortal({ env, store, fetchImpl, now: () => clock });
-  async function send(body, cookie = '') {
+  async function send(body, cookie = '', workspace = workspaces.get(cookie)) {
     const res = { headers: {}, setHeader(k, v) { this.headers[k.toLowerCase()] = v; },
       status(n) { this.code = n; return this; }, json(data) { this.body = data; return this; } };
     await handler({ method: 'POST', body, headers: { host: 'www.junivoai.com', origin: 'https://www.junivoai.com',
-      'content-type': 'application/json', 'sec-fetch-site': 'same-origin', cookie } }, res);
+      'content-type': 'application/json', 'sec-fetch-site': 'same-origin', cookie,
+      ...(workspace ? {'x-junivo-workspace': workspace} : {}) } }, res);
     res.cookie = (name) => [res.headers['set-cookie'] ?? []].flat().find((v) => v.startsWith(name + '='))?.split(';')[0] || '';
     return res;
   }
@@ -76,9 +78,11 @@ function fixture(env = { ...base }) {
     const asking = await send({ action: 'request', email });
     const done = await send({ action: 'verify', email, code: codes.get(email) }, asking.cookie('__Host-jv-challenge'));
     assert.equal(done.code, 200);
-    return { cookie: done.cookie('__Host-jv-session'), config: done.body.config };
+    const cookie = done.cookie('__Host-jv-session');
+    workspaces.set(cookie,done.body.workspace);
+    return { cookie, config: done.body.config, workspace: done.body.workspace };
   }
-  return { env, rows, asked, broken, store, send, login, advance(ms) { clock += ms; } };
+  return { env, rows, asked, broken, store, send, login, codes, advance(ms) { clock += ms; } };
 }
 
 const inquiry = (campaign = '') => ({ type: 'manual', channel: 'Instagram', lang: 'EN', campaign, stage: 'New', revenue: 0, resolved: false });
@@ -184,6 +188,44 @@ test('a removed client can no longer sign in or use an open session', async () =
   assert.equal((await f.send({ action: 'data' }, b.cookie)).code, 401);
 });
 
+test('a stale tab cannot read, write or spend against the newly authenticated workspace', async () => {
+  const f=fixture();
+  const old=await f.login(CARS);
+  const current=await f.login(DENTAL);
+  for (const workspace of [old.workspace,'']) {
+    for (const body of [
+      {action:'data'}, {action:'save',revision:0,change:inquiry()},
+      {action:'draft',offer:'DN01',language:'en'},
+    ]) {
+      const result=await f.send(body,current.cookie,workspace);
+      assert.equal(result.code,409);
+      assert.equal(result.body.error,'client_changed');
+    }
+  }
+  assert.equal(f.asked.length,0);
+  assert.ok(!f.rows.has('desk-harbor-lane') && !f.rows.has('draft-quota-harbor-lane'));
+});
+
+test('an unused login code cannot move to a different business', async () => {
+  const f=fixture();
+  const challenge=await f.send({action:'request',email:DENTAL});
+  f.env.PORTAL_CLIENTS=JSON.stringify([{...cars,emails:[DENTAL]}]);
+  const result=await f.send({action:'verify',email:DENTAL,code:f.codes.get(DENTAL)},challenge.cookie('__Host-jv-challenge'));
+  assert.equal(result.code,401);
+});
+
+test('a provider update must match a visible interaction in this workspace', async () => {
+  const f=fixture();
+  const a=await f.login(CARS);
+  const b=await f.login(DENTAL);
+  const fromA=(await f.send({action:'data'},a.cookie)).body.items[0];
+  const fromB=(await f.send({action:'data'},b.cookie)).body.items[0];
+  const update=id=>({action:'save',revision:0,change:{type:'update',id,campaign:'',stage:'Contacted',revenue:0,resolved:true}});
+  assert.equal((await f.send(update(fromA.id),b.cookie)).code,400);
+  assert.equal((await f.send(update(fromB.id),b.cookie)).code,200);
+  assert.deepEqual(Object.keys(f.rows.get('desk-harbor-lane').data.updates),[fromB.id]);
+});
+
 test('one unreadable login record does not lock out the other clients', async () => {
   const f = fixture();
   const a = await f.login(SKIN);
@@ -196,6 +238,9 @@ test('one unreadable login record does not lock out the other clients', async ()
 
 test('an entry with any problem is switched off alone, and SkinPress always stays on', () => {
   const bad = [
+    { ...dental,id:['crownline'] },{ ...dental,id:123 },{ ...dental,name:{} },{ ...dental,name:'   ' },
+    { ...dental,voice:[{id:['agent_skin_en']}] },{ ...dental,sms:['agent_cars_sms'] },
+    { ...dental,links:{book:'https://staff:token@example.test/'} },{...dental,links:[]},
     { ...dental, id: 'skinpress' }, { ...dental, id: '../desk' }, { ...dental, id: 'Harbor' }, { ...dental, emails: [] },
     { ...dental, emails: ['not-an-email'] }, { ...dental, emails: [SKIN] }, { ...dental, voice: [] }, { ...dental, voice: [{ id: 'PASTE_AGENT_ID' }] },
     { ...dental, voice: [{ id: 'agent_skin_en' }] }, { ...dental, sms: 'agent_skin_sms' }, { ...dental, voice: [{ id: 'agent_x_00001', language: 'FR' }] },

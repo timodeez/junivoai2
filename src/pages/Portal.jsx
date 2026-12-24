@@ -4,7 +4,7 @@ import { Logo } from '../components/Navbar.jsx';
 
 const Desk = lazy(() => import('./Desk.jsx'));
 
-async function request(action, args = {}, signal) {
+async function request(action, args = {}, signal, workspace) {
   const ctrl = new AbortController();
   const abort = () => ctrl.abort();
   if (signal?.aborted) abort();
@@ -12,7 +12,9 @@ async function request(action, args = {}, signal) {
   const timer = setTimeout(abort,20000);
   let res, result;
   try {
-    res = await fetch('/api/portal', { method:'POST', headers:{'Content-Type':'application/json'},
+    const headers = {'Content-Type':'application/json'};
+    if (workspace) headers['X-JuniVo-Workspace'] = workspace;
+    res = await fetch('/api/portal', { method:'POST', headers,
       credentials:'same-origin', cache:'no-store', body: JSON.stringify({ action, ...args }), signal:ctrl.signal });
     result = await res.json().catch(() => ({}));
   } finally {
@@ -50,7 +52,13 @@ function Login({lang, setLang, enter, notice}) {
     setError(''); setBusy(true);
     try {
       if (step && !resend) {
-        enter(await request('verify', {email:email.trim(), code}));
+        const verified = await request('verify', {email:email.trim(), code});
+        if (typeof BroadcastChannel==='function') {
+          const channel = new BroadcastChannel('junivo-session');
+          channel.postMessage('changed');
+          channel.close();
+        }
+        enter(verified);
       } else {
         await request('request', {email:email.trim()});
         setCode(''); setStep(true); deadline.current = Date.now() + 60000; setDelay(60);
@@ -155,6 +163,13 @@ export default function Portal({lang,setLang}) {
     if(channel)channel.onmessage=()=>enter(null);
     return ()=>{channel?.close();window.removeEventListener('focus',end);clearTimeout(timer);};
   },[session,lang]);
+  async function workspaceRequest(action,args,signal){
+    try { return await request(action,args,signal,session.workspace); }
+    catch(error) {
+      if(error.status===409 && error.message==='client_changed') expired();
+      throw error;
+    }
+  }
   async function logout(){
     setPending(true);
     try {
@@ -167,5 +182,5 @@ export default function Portal({lang,setLang}) {
   const loading=<main className="min-h-screen flex items-center justify-center bg-slate-50"><LoaderCircle role="status" aria-label="Loading" className="animate-spin text-blue-600" size={28}/></main>;
   if(pending)return loading;
   if(failed)return <main className="min-h-screen grid place-items-center text-slate-700"><div className="p-8"><h1 className="font-bold mb-4">{ko?'로그인 상태를 확인할 수 없습니다.':'Couldn’t verify your session.'}</h1><button className="text-blue-700" onClick={()=>window.location.reload()}>{ko?'다시 시도':'Try again'}</button> · <a href={ko?"/?lang=ko":"/?lang=en"}>{ko?'홈':'Home'}</a></div></main>;
-  return session?<Suspense fallback={loading}><Desk session={session} logout={logout} lang={lang} request={request} expired={expired}/></Suspense>:<Login lang={lang} setLang={setLang} enter={enter} notice={notice}/>;
+  return session?<Suspense fallback={loading}><Desk key={session.workspace} session={session} logout={logout} lang={lang} request={workspaceRequest} expired={expired}/></Suspense>:<Login lang={lang} setLang={setLang} enter={enter} notice={notice}/>;
 }

@@ -39,7 +39,7 @@ test('a demo agent can never alert staff, and a website demo can never dial or t
 
 test('every step that says "anything else?" or hears a goodbye can reach the last check', () => {
   for (const pack of packs) {
-    const b = { ...pack.demoBusiness, booking: { mode: 'link', url: 'https://x.example', textingNumber: '6195550142' } };
+    const b = { ...pack.demoBusiness, demo:false, booking: { mode: 'link', url: 'https://x.example', textingNumber: '6195550142' } };
     const { nodes } = buildAgent(pack, b).conversationFlow;
     for (const id of ['node-main', 'node-number', 'node-text-ok', 'node-text-failed']) {
       assert.ok(nodes.find((n) => n.id === id).edges.some((e) => e.destination_node_id === 'node-check'), `${pack.id}: ${id}`);

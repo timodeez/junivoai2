@@ -153,10 +153,8 @@ Collect name, number, pet's name and reason. Ask nothing more about health than 
     sampleCall: [
       { who: 'caller', text: 'My dog keeps trying to throw up and his stomach looks swollen.' },
       { who: 'agent', text: "That can't wait. He needs an emergency vet right now." },
-      { who: 'caller', text: 'Are you open?' },
-      { who: 'agent', text: 'Yes, we take emergencies until ten tonight. Come straight in.' },
-      { who: 'caller', text: "Where are you?" },
-      { who: 'agent', text: 'Four four zero zero Copper Creek Road. Go now, and drive carefully.' }
+      { who: 'caller', text: 'Should I wait for someone to call back?' },
+      { who: 'agent', text: 'Please go to the nearest emergency animal hospital now rather than waiting for a call.' }
     ]
   },
   compliance: [

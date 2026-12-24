@@ -2,6 +2,7 @@
 import { parseRoutes, sendAlert, verifySignature } from './retellAlert.js';
 import { isTest } from './portalFeed.js';
 import { handoffMethod, handoffTurn } from './smsConsent.js';
+import { loadClients } from './clients.js';
 
 const ID = /^[A-Za-z0-9_-]{1,160}$/;
 const validId = id => typeof id === 'string' && ID.test(id);
@@ -48,8 +49,14 @@ export async function handleSmsHandoff({ rawBody, signature, env = process.env, 
   const row = payload.chat ?? payload.call;
   const id = row?.chat_id ?? payload.call?.call_id;
   if (!record(row) || !validId(id) || (row.call_id != null && row.call_id !== id)) return decline();
-  const agent = env.PORTAL_SMS_ID?.trim();
-  const voice = env.PORTAL_VOICE_IDS?.split(',')[0].trim();
+  // An SMS request must carry the registered SMS agent in the signed
+  // envelope. A missing agent must never pick the first business by default.
+  const multi = !!String(env.PORTAL_CLIENTS ?? '').trim();
+  const clients = loadClients(env);
+  const client = multi ? clients.find(c=>validId(row.agent_id) && c.sms===row.agent_id) : clients[0];
+  if (!client) return decline();
+  const agent = client.sms;
+  const voice = client.voice[0]?.id;
   if (!validId(agent) || !validId(voice)) return decline(503);
   if (excluded(payload, agent) || excluded(row, agent)) return decline();
   const routes = parseRoutes(env.ALERT_ROUTES);

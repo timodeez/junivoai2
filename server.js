@@ -25,15 +25,7 @@ app.all('/api/retell-sms-handoff', express.raw({ type: '*/*', limit: '1mb' }), (
   return smsHandoff(req, res);
 });
 
-app.use(express.json());
-
-if (!process.env.SECRET_API_KEY_RETELL) {
-  console.error('ERROR: SECRET_API_KEY_RETELL environment variable is not set.');
-  console.error('Add it to your Cursor Dashboard > Cloud Agents > Secrets, or set it locally in a .env file.');
-  process.exit(1);
-}
-
-app.post('/api/create-web-call', createWebCall);
+app.all('/api/create-web-call', express.json({limit:'2kb'}), createWebCall);
 
 app.use(express.static(join(__dirname, 'dist')));
 app.get('/{*splat}', (_req, res) => {

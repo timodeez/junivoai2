@@ -1,9 +1,10 @@
-// Server-only. No free text, provider identifiers, costs or contact details cross
-// this boundary. POST is Retell's read-only listing method for both v3 routes.
+// Server-only. Only added businesses receive limited review fields. No
+// transcript, caller ID, provider identifiers or costs cross this boundary.
 // https://docs.retellai.com/api-references/list-calls
 // https://docs.retellai.com/api-references/list-chats
 import { createHmac } from 'node:crypto';
 import { loadClients } from './clients.js';
+import { confirmedNumber } from './callback.js';
 import { handoffTurn } from './smsConsent.js';
 
 const WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
@@ -101,8 +102,13 @@ function outcome(row, voice, fallback) {
 // Who to call back, for signed-in staff of a client without a Retell login. Taken from the
 // call record each time and never saved here. A number that isn't ten digits is left out.
 function contact(fields = {}) {
-  const short = (value, max) => typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max) : '';
-  const digits = short(String(fields.callback_number ?? ''), 40).replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
+  const short = (value, max) => {
+    if (typeof value !== 'string') return '';
+    const limited = value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max);
+    // Phone numbers belong in the confirmed field only.
+    return limited.replace(/\D/g, '').length >= 7 ? '' : limited;
+  };
+  const digits = confirmedNumber(fields).replace(/^\+?1(?=\d{10}$)/, '');
   return {
     name: short(fields.caller_name, 60), service: short(fields.service, 80), times: short(fields.preferred_times, 80),
     number: /^\d{10}$/.test(digits) ? digits.replace(/(\d{3})(\d{3})(\d{4})/, '($1) $2-$3') : '',
@@ -136,7 +142,7 @@ function classify(row, channel, ids, start, now, secret, languages, contacts) {
   // Match the dashboard's Unknown option and manually logged inquiries.
   const fallback = voice ? (languages[row.agent_id] ?? '-') : '-';
   const item = { id, at, channel, ...outcome(row, voice, fallback) };
-  if (contacts && voice && item.review) item.contact = contact(row.call_analysis?.custom_analysis_data);
+  if (contacts && voice && item.review) item.contact = contact(row.call_analysis?.custom_analysis_data ?? {});
   if (!voice && item.review && Array.isArray(row.message_with_tool_calls)) {
     const event = row.message_with_tool_calls.findLast(m =>
       m?.role === 'tool_call_invocation' && m.name === 'request_staff_followup');

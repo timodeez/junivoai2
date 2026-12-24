@@ -40,7 +40,8 @@ Add these to **both** agents, with exactly these names. The webhook reads only t
 | Name | Type | Description to give Retell |
 |---|---|---|
 | `caller_name` | text | Caller's name as they gave it. Empty if not given. |
-| `callback_number` | text | Best callback number, digits only. Empty if the caller says the number they're calling from is fine. |
+| `callback_number` | text | Only the complete number the caller gave and confirmed after corrections. Leave empty on refusal, withdrawal or an unconfirmed number. Never use caller ID. |
+| `callback_confirmed` | boolean | For new clients, true only when the caller still consents to a callback and explicitly confirms the latest full number. Older agents without this field cannot display a callback number in the new desk. |
 | `language` | selector: `en`, `ko` | Language the call mostly took place in. |
 | `intent` | selector: `new_booking`, `reschedule`, `cancel`, `question`, `complaint`, `other` | Main reason for the call. |
 | `service` | text | The treatment or service name only, e.g. "Botox". **Never symptoms, conditions or medications.** |
@@ -55,7 +56,9 @@ The webhook alerts when `needs_staff_followup` is true, and also when analysis i
 
 The route is `POST /api/retell-webhook` (`api/retell-webhook.js`, with the logic in `api/_lib/retellAlert.js`).
 
-It verifies `x-retell-signature` against the raw body and sends name, callback number, service, preferred time, reason, language and whether the text went out. It never sends the transcript, recording or summary.
+It verifies `x-retell-signature` against the raw body. Staff receive a generic call review notice without caller details, transcript, recording or summary. A review notice alone never authorizes a callback.
+
+For added businesses, follow [Client access and staff alerts](client-isolation.md). Each voice agent needs an explicit staff route. Keep the signed call object and agent ID intact. The default route and arguments-only option below apply only to the original installation.
 
 It accepts three request shapes, all signed the same way:
 
@@ -100,7 +103,7 @@ Behavior worth knowing:
 - After one success, a retry of the same `call_id` isn't re-sent (best effort, per warm instance). Email also sends Resend an `Idempotency-Key` of `retell-alert-<call_id>`, so Resend drops a duplicate within 24 hours, even across instances.
 - A call that presses 2 and moves to the Korean agent is still recorded under the English agent (checked on the Dec 12 test call), so the English agent's post-call function is the one that fires. Configure it on both agents anyway.
 - If no channel on the route is usable (e.g. every `email_to` address is mistyped), it logs the problem and answers 200, since a retry can't fix config.
-- The post-call function's exact request body isn't fully documented by Retell. If a test call's email shows "No post-call analysis", turn on **Payload: args only** and add args named after the analysis fields (e.g. `caller_name` = `{{caller_name}}`), plus `call_id` = `{{call_id}}` and `agent_id` = `{{agent_id}}`.
+- Keep **Payload: args only** off for new clients. Verify the approved call context, agent ID and extraction fields in a private test workspace. The legacy route retains support for older argument-only workflows.
 - Logs contain only the call id.
 
 ## 4. Graph check (step 20)

@@ -9,8 +9,9 @@ export const FIRST_CLIENT = 'skinpress';
 
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const AGENT = /^agent_[A-Za-z0-9_-]{2,154}$/;
-const EMAIL = /^[^\s@,<>"]+@[^\s@,<>"]+\.[^\s@,<>"]+$/;
-const LABEL = /^[^\n\r<>]{1,60}$/;
+const EMAIL = /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/;
+const LABEL = /^[^\u0000-\u001f\u007f<>]{1,60}$/;
+const label = value => typeof value === 'string' && LABEL.test(value) && value.trim().length > 0;
 const LINKS = ['book', 'manage', 'packages', 'social', 'meta', 'calls', 'chats'];
 const LANGUAGES = ['EN', 'KO'];
 
@@ -24,15 +25,17 @@ function need(ok) {
 }
 
 function timeZone(value = 'America/Los_Angeles') {
+  need(typeof value === 'string');
   new Intl.DateTimeFormat('en-US', { timeZone: value }); // throws on an unknown zone
   return value;
 }
 
 function offers(value) {
+  need(value===undefined || Array.isArray(value));
   const codes = new Set();
   return list(value).map((o) => {
-    need(object(o) && /^[A-Z0-9]{2,12}$/.test(o.code) && !codes.has(o.code) && LABEL.test(o.name)
-      && Number.isInteger(o.n) && o.n > 0 && Number.isFinite(o.price) && o.price >= 0 && /^[A-Z0-9]{2,20}$/.test(o.word));
+    need(object(o) && typeof o.code==='string' && /^[A-Z0-9]{2,12}$/.test(o.code) && !codes.has(o.code) && label(o.name)
+      && Number.isInteger(o.n) && o.n > 0 && Number.isFinite(o.price) && o.price >= 0 && typeof o.word==='string' && /^[A-Z0-9]{2,20}$/.test(o.word));
     codes.add(o.code);
     return { code: o.code, name: o.name, n: o.n, price: o.price, word: o.word };
   });
@@ -65,21 +68,26 @@ function firstClient(env) {
 }
 
 function addedClient(entry) {
-  need(object(entry) && ID.test(entry.id) && entry.id.length <= 40 && entry.id !== FIRST_CLIENT && LABEL.test(entry.name));
+  // Compare the same string identity for routing, membership and storage.
+  // RegExp.test alone coerces arrays, which could alias another desk's path.
+  need(object(entry) && typeof entry.id==='string' && ID.test(entry.id) && entry.id.length <= 40 && entry.id !== FIRST_CLIENT && label(entry.name));
   const emails = list(entry.emails).map(emailOf);
   need(emails.length > 0 && emails.every((e) => EMAIL.test(e)));
   const voice = list(entry.voice).map((v) => {
-    need(object(v) && AGENT.test(v.id) && LANGUAGES.includes(v.language ?? 'EN'));
+    need(object(v) && typeof v.id==='string' && AGENT.test(v.id) && LANGUAGES.includes(v.language ?? 'EN'));
     return { id: v.id, language: v.language ?? 'EN' };
   });
   need(voice.length > 0 && voice.length <= 10);
-  need(entry.sms == null || AGENT.test(entry.sms));
+  need(entry.sms == null || (typeof entry.sms==='string' && AGENT.test(entry.sms)));
   const links = {};
+  need(entry.links===undefined || object(entry.links));
   for (const [name, url] of Object.entries(entry.links ?? {})) {
-    need(LINKS.includes(name) && typeof url === 'string' && new URL(url).protocol === 'https:');
-    links[name] = url;
+    need(LINKS.includes(name) && typeof url === 'string');
+    const target = new URL(url);
+    need(target.protocol === 'https:' && !target.username && !target.password);
+    links[name] = target.href;
   }
-  for (const label of [entry.phone, entry.kind, entry.bookingSystem]) need(label == null || LABEL.test(label));
+  for (const value of [entry.phone, entry.kind, entry.bookingSystem]) need(value == null || label(value));
   return {
     id: entry.id, name: entry.name, phone: entry.phone ?? '', kind: entry.kind ?? 'business',
     bookingSystem: entry.bookingSystem ?? 'your booking system', timeZone: timeZone(entry.timezone),

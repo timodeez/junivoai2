@@ -57,7 +57,7 @@ for (const id of ids) {
   const c = costPerMinute(agent);
   if (c.tokens > PRICES.tokensIncluded) errors.push(`prompt is about ${c.tokens} tokens, over ${PRICES.tokensIncluded}`);
   bad += errors.length;
-  console.log(`${errors.length ? 'FIX ' : 'ok  '} ${id.padEnd(20)} ${p.agentName.padEnd(8)} ~${c.tokens} tokens  $${c.total}/min`);
+  console.log(`${errors.length ? 'FIX ' : 'ok  '} ${id.padEnd(20)} ${p.agentName.padEnd(8)} ~${c.tokens} tokens  USD ${c.web}/min web, ${c.total}/min US phone`);
   for (const m of [...errors, ...graph.warnings.map((w) => `(warning) ${w}`)]) console.log(`       - ${m.slice(0, 220)}`);
 }
 process.exitCode = bad ? 1 : 0;

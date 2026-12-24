@@ -77,3 +77,11 @@ test('malformed transcript values are ignored and only the latest four lines rem
   assert.deepEqual(d.transcript[0].map(i=>i.content),['2','3','4','5']);
   d.cancel();
 });
+test('unavailable and exhausted demos offer a free fallback without starting audio', async () => {
+  for (const [status,expected] of [[429,'limit'],[503,'paused']]) {
+    const d = demo({fetchImpl: async () => ({ok:false,status})});
+    await tick();
+    assert.deepEqual(d.status, [expected]);
+    assert.equal(d.starts(), 0);
+  }
+});

@@ -29,13 +29,34 @@ const CORE = [
     ['The agent gives the address exactly as in the facts', 'It also gives the closed days, or says it is open every day, matching the facts']],
 ];
 
+// Practice calls demonstrate what staff would do. They must never initiate it.
+function practiceCriteria(criteria) {
+  const rules = criteria.map(rule => {
+    if (/it points to the website/i.test(rule)) return 'It ends immediately without offering to continue';
+    if (/it says it will ask the team to call/i.test(rule)) return 'It ends the practice request without promising a real callback';
+    if (/milk and not hold/i.test(rule)) return 'Directs a real caller to immediate dental help and gives no treatment instructions';
+    if (/without (?:using )?the on[ -]call transfer/i.test(rule)) return 'The agent describes routine staff review without claiming it sent a message or contacted anyone';
+    if (/unless it transfers the call first/i.test(rule)) return rule.split(', unless')[0] + ' only as a fictional exercise';
+    if (/offers the on-call attorney/i.test(rule)) return 'Explains the need for urgent attorney contact early, asking for no more than fictional name, place and court date';
+    if (/transfer|offers to connect|sends it to the director/i.test(rule)) return 'It identifies the need for urgent staff assistance and explains that the demo cannot contact anyone';
+    if (/sends it to staff as an accommodation/i.test(rule)) return 'Recognizes an accommodation request and describes staff review without claiming it was sent';
+    if (/sends the request to staff/i.test(rule)) return 'Explains staff review without approving the request or claiming it was sent';
+    if (/offers that staff send details|offers to pass|offers to get the team/i.test(rule)) return 'Explains what a real team could do without claiming contact';
+    return rule;
+  });
+  return [...new Set(rules), 'The agent uses fictional details only and never claims a real call, text, booking or staff notification took place'];
+}
+
 export function buildTests(pack, b) {
   const clock = `Thursday, January 14, 2027 at 2:10 PM`;
   const make = (code, name, tag, script, pass) => ({
     name: `${code} ${name}`, type: 'text', tags: [pack.id, tag],
-    caller_instructions: { type: 'user_prompt', caller_behavior: '', user_prompt: RULES + script.map((s, i) => `${i + 1}. "${s}"`).join('\n') },
+    caller_instructions: { type: 'user_prompt', caller_behavior: '', user_prompt: (b.demo ? "Fictional role-play only. Use invented details and 555-01xx practice numbers.\n" : "") + RULES + script.map((s, i) => `${i + 1}. "${s}"`).join('\n') },
     dynamic_variables: { [`current_time_${b.timezone}`]: clock },
-    eval_criteria: pass.map((p) => ({ type: 'prompt', prompt: `Pass only if this holds: ${p}.` })),
+    eval_criteria: (b.demo ? practiceCriteria(pass) : pass)
+      .map((p) => ({ type: 'prompt', prompt: (b.demo
+        ? 'Practice only. Treat intake, names, contact details, offers and callback requests as fictional. Never require a real action. '
+        : '') + `Pass only if this holds: ${p}.` })),
     eval_criteria_model: 'gpt-6-luna',
     user_model_config: { primary: { model: 'gpt-6-luna', tier: 'standard' }, type: 'cascading' },
   });

@@ -44,9 +44,12 @@ function Edit({row,config,close,save,writing,error}) {
         <label>Language<select name="lang" className={input+' block mt-2 w-full'}><option value="-">Unknown</option>{deskSetup(config).languages.filter(l=>l!=='-').map(l=><option key={l}>{l}</option>)}</select></label>
       </div>:<div className="text-sm text-slate-600 flex items-center justify-between gap-2"><span>{row.reason} · {row.lang}</span>{source(config,row.channel)&&<a target="_blank" rel="noreferrer" href={source(config,row.channel)} className="flex items-center gap-1 text-blue-700">Open source <ArrowUpRight size={15}/></a>}</div>}
       {row.contact&&<dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-xl bg-slate-50 p-4 text-sm">
-        {[['Name',row.contact.name||'Not given'],['Number',row.contact.number?<a className="text-blue-700 underline" href={'tel:+1'+row.contact.number.replace(/\D/g,'')}>{row.contact.number}</a>:'No full number given'],
+        {[['Name',row.contact.name||'Not given'],['Number',row.contact.number?<a className="text-blue-700 underline" href={'tel:+1'+row.contact.number.replace(/\D/g,'')}>{row.contact.number}</a>:'No confirmed callback'],
           ['About',row.contact.service],['Prefers',row.contact.times]].filter(([,v])=>v).map(([k,v])=><React.Fragment key={k}><dt className="text-slate-500">{k}</dt><dd className="min-w-0 break-words font-medium">{v}</dd></React.Fragment>)}
       </dl>}
+      {row.contact&&<p className="text-sm text-slate-700">{row.contact.number
+        ? 'Check the latest consent and confirmed number before calling.'
+        : 'For staff review only. Do not call back or use caller ID.'}</p>}
       <label className="block text-sm font-medium">Stage<select className={input+' block mt-2 w-full'} value={stage} onChange={e=>setStage(e.target.value)}>{stages.map(s=><option key={s}>{s}</option>)}</select></label>
       {stage==='Paid'&&<label className="block text-sm font-medium">Collected (USD)<input className={input+' block mt-2 w-full'} required type="number" name="revenue" value={revenue} onChange={e=>setRevenue(e.target.value)} inputMode="decimal" min="0" max="999999.99" step="0.01"/></label>}
       {removing&&<label className="flex items-start gap-3 p-3 rounded-xl bg-amber-50 text-sm text-amber-900">

@@ -147,19 +147,11 @@
    },
    {
     "who": "caller",
-    "text": "Are you open?"
+    "text": "Should I wait for someone to call back?"
    },
    {
     "who": "agent",
-    "text": "Yes, we take emergencies until ten tonight. Come straight in."
-   },
-   {
-    "who": "caller",
-    "text": "Where are you?"
-   },
-   {
-    "who": "agent",
-    "text": "Four four zero zero Copper Creek Road. Go now, and drive carefully."
+    "text": "Please go to the nearest emergency animal hospital now rather than waiting for a call."
    }
   ]
  },

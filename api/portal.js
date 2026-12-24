@@ -71,7 +71,7 @@ export function makePortal({env=process.env, store, fetchImpl=fetch, now=Date.no
       const db = store || createStore(env);
       const time = now();
       const email = typeof body.email==='string'?body.email.trim().toLowerCase():'';
-      const profile = (expires,client) => ok({expires,config:publicConfig(client,env)});
+      const profile = (expires,client) => ok({expires,workspace:client.id,config:publicConfig(client,env)});
       const account = email => 'auth-'+hash('email/'+email);
       const active = user => ({
         challenges:(user?.challenges||[]).filter(x=>x.expires>time && x.tries<5),
@@ -94,7 +94,7 @@ export function makePortal({env=process.env, store, fetchImpl=fetch, now=Date.no
         const code = String(randomInt(100000000)).padStart(8,'0');
         const id = hash('challenge/'+nonce);
         user.challenges=user.challenges.filter(x=>x.id!==hash('challenge/'+challenge));
-        user.challenges.push({id,proof:hash('code/'+nonce+'/'+code),tries:0,expires:time+10*MINUTE});
+        user.challenges.push({id,proof:hash('code/'+nonce+'/'+code),client:clientFor(clients,email).id,tries:0,expires:time+10*MINUTE});
         user.sends.push(time);
         await db.write(path,user,etag);
         await sendCode(env,fetchImpl,email,code,id);
@@ -107,7 +107,8 @@ export function makePortal({env=process.env, store, fetchImpl=fetch, now=Date.no
         const {data,etag} = await db.read(path);
         const user = active(data);
         const item = user.challenges.find(x=>x.id===hash('challenge/'+challenge));
-        if (!item) return denied();
+        // A code sent before an email was reassigned must never authorize the new business.
+        if (!item || (item.client ?? FIRST_CLIENT)!==clientFor(clients,email).id) return denied();
         if (!timingSafeEqual(Buffer.from(item.proof),Buffer.from(hash('code/'+challenge+'/'+body.code)))) {
           item.tries++;
           await db.write(path,user,etag);
@@ -147,6 +148,12 @@ export function makePortal({env=process.env, store, fetchImpl=fetch, now=Date.no
           return ok();
         }
         if (action==='session') return profile(session.expires,client);
+        // An old tab may still be displaying one desk after another tab signs in.
+        // The hint can only veto a request. It never selects the business.
+        const workspace = req.headers['x-junivo-workspace'];
+        if ((workspace!==undefined || clients.length>1) && workspace!==client.id) {
+          return fail(409,'client_changed');
+        }
         if (action==='draft') {
           if (!config.draftsEnabled) return fail(503,'unavailable');
           const offer = config.offers.find(o=>o.code===body.offer);
@@ -167,6 +174,15 @@ export function makePortal({env=process.env, store, fetchImpl=fetch, now=Date.no
           let next;
           try { next = applyChange(current,body.change,config,time); }
           catch { return fail(400,'invalid'); }
+          // Manual IDs are already checked by applyChange. Bind a provider
+          // update to this client's current feed before persisting it too.
+          if (body.change.type==='update' && body.change.id.startsWith('r_')) {
+            const activity = await feed({env,client,fetchImpl,now:time});
+            if (!activity.items.some(item=>item.id===body.change.id)) {
+              if (Object.values(activity.sources).some(source=>!source.ok || source.partial)) return fail(503,'unavailable');
+              return fail(400,'invalid');
+            }
+          }
           await db.write(client.records,next,record.etag);
           return ok(next);
         }

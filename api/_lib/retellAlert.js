@@ -8,12 +8,16 @@
 
 import { createHmac } from 'node:crypto';
 import { verify } from 'retell-sdk';
-import { mayUseDefaultRoute, seesContacts } from './clients.js';
+import { loadClients, mayUseDefaultRoute, seesContacts } from './clients.js';
+import { isTest } from './portalFeed.js';
+import { confirmedNumber } from './callback.js';
+export { cleanPhone } from './callback.js';
 
 // Post-call analysis fields the Retell agents must define (see docs/retell-config-checklist.md).
 export const ANALYSIS_FIELDS = [
   'caller_name',
   'callback_number',
+  'callback_confirmed',
   'language',
   'intent',
   'service',
@@ -73,23 +77,20 @@ function oneOf(value, allowed, fallback) {
   return allowed.includes(v) ? v : fallback;
 }
 
-/** Accept a single US number. A valid shape alone does not establish consent. */
-export function cleanPhone(value) {
-  const raw = String(value ?? '').trim();
-  if (!/^(?:\+?1[ .-]?)?(?:\([2-9]\d{2}\)|[2-9]\d{2})[ .-]?[2-9]\d{2}[ .-]?\d{4}$/.test(raw)) return '';
-  return raw.replace(/[^\d+]/g, '');
-}
-
 /** A `{{variable}}` Retell didn't fill in counts as empty, not as a value. */
 function isUnfilledTemplate(value) {
   return typeof value === 'string' && /^\s*\{\{[^}]*\}\}\s*$/.test(value);
 }
 
-/** Keep only ANALYSIS_FIELDS from an object, dropping empty and unfilled values. */
+// Some installations return additional consent signals. They may veto a
+// callback, but are not required fields on every industry template.
+const OPTIONAL_CONSENT = ['callback_requested','callback_consent','do_not_call','consent_withdrawn'];
+
+/** Keep only known fields from an object, dropping empty and unfilled values. */
 export function pickAnalysisFields(obj) {
   const out = {};
   if (!obj || typeof obj !== 'object') return out;
-  for (const key of ANALYSIS_FIELDS) {
+  for (const key of [...ANALYSIS_FIELDS,...OPTIONAL_CONSENT]) {
     const v = obj[key];
     if (v === null || v === undefined || v === '' || isUnfilledTemplate(v)) continue;
     out[key] = v;
@@ -105,10 +106,10 @@ export function pickAnalysisFields(obj) {
 export function extractAlertFields(call = {}, data = pickAnalysisFields(call.call_analysis?.custom_analysis_data)) {
   const lang = clean(data.language, 20).toLowerCase();
   return {
-    callId: clean(call.call_id, 80),
-    agentId: clean(call.agent_id, 80),
+    callId: clean(call.call_id, 160),
+    agentId: clean(call.agent_id, 160),
     callerName: clean(data.caller_name, 40),
-    callbackNumber: toBool(data.needs_staff_followup) === true ? cleanPhone(data.callback_number) : '',
+    callbackNumber: confirmedNumber(data),
     language: LANGUAGES[lang] || (lang ? 'Other' : ''),
     intent: oneOf(data.intent, INTENTS, data.intent ? 'other' : ''),
     service: clean(data.service, 40),
@@ -141,7 +142,7 @@ export function formatAlert(fields, businessName = '', { dashboard = false } = {
   const title = [business, fields.urgency === 'high' ? 'Urgent call review' : 'Call review'].filter(Boolean).join(' — ');
   return [
     title,
-    dashboard ? 'Sign in at https://www.junivoai.com/login to see who called and the number they gave.' : 'Open Call History in Retell to review this call.',
+    dashboard ? 'Sign in at https://www.junivoai.com/login to review this call. A callback may not be authorized.' : 'Open Call History in Retell to review this call.',
     'Only return a call after checking consent and the final number confirmed by the caller. Never use caller ID as a substitute.',
   ].join('\n');
 }
@@ -165,7 +166,7 @@ export function parseRoutes(raw) {
 // The default route belongs to the first client. Any other agent needs its own entry,
 // so a missing one fails loudly instead of alerting the wrong business.
 export function routeFor(routes, agentId, env = {}) {
-  if (agentId && routes[agentId]) return routes[agentId];
+  if (agentId && Object.hasOwn(routes,agentId)) return routes[agentId] || null;
   return mayUseDefaultRoute(env, agentId) ? routes.default || null : null;
 }
 
@@ -351,12 +352,31 @@ export async function handleRetellWebhook({ rawBody, signature, env = process.en
   if (parsed.ignore) return { status: 204, body: null };
   if (parsed.invalid) return { status: 400, body: { error: 'Unrecognized payload' } };
 
+  if (isTest(payload) || isTest(parsed.call)) return { status: 204, body: null };
+  let scope = '';
+  if (String(env.PORTAL_CLIENTS ?? '').trim()) {
+    // Only configured, signed voice contexts may create staff work. In a
+    // shared workspace, a tool's free-form arguments cannot select a client.
+    const agent = parsed.call.agent_id;
+    const client = typeof agent === 'string' && agent && loadClients(env).find(c=>c.voice.some(v=>v.id===agent));
+    if (!client || payload.chat != null || (payload.agent_id != null && payload.agent_id !== agent)) {
+      return { status: 400, body: { error: 'Unrecognized agent' } };
+    }
+    const postCall = payload.event == null && payload.name === 'email_staff_alert' && payload.call != null;
+    if (client.contacts && ((!postCall && !['call_analyzed','call_ended'].includes(payload.event)) ||
+        parsed.call.call_type !== 'phone_call' || parsed.call.direction !== 'inbound' ||
+        typeof parsed.call.call_id !== 'string' || !/^[A-Za-z0-9_-]{1,160}$/.test(parsed.call.call_id))) {
+      return { status: 400, body: { error: 'Inbound call event required' } };
+    }
+    if (client.contacts) scope = client.id + '/' + agent + '/';
+  }
+
   const fields = extractAlertFields(parsed.call, parsed.data);
   const alertOnAll = toBool(env.ALERT_ON_ALL_CALLS) === true;
   if (!shouldAlert(fields, { alertOnAll })) return { status: 200, body: { alerted: false } };
   // The private call record is authoritative. Allow urgent escalations through.
-  const regular = fields.callId && 'review:' + fields.callId;
-  const urgent = fields.callId && 'urgent:' + fields.callId;
+  const regular = fields.callId && 'review:' + scope + fields.callId;
+  const urgent = fields.callId && 'urgent:' + scope + fields.callId;
   const alertKey = fields.urgency === 'high' ? urgent : regular;
   const duplicate = { status: 200, body: { alerted: false, duplicate: true } };
   if (seenRecently(alertKey)) return duplicate;

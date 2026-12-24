@@ -41,7 +41,7 @@ const PROMISES = [
     kind: 'transfer',
     needs: (types) => [...TRANSFER_TYPES].some((t) => types.has(t)),
     nodeHint: 'a Transfer Call or Agent Transfer node',
-    patterns: [/\btransfer (?:you|the call|them|to)\b/i, /\bconnect you (?:to|with)\b/i, /연결해\s*드리/, /transfer/i],
+    patterns: [/\btransfer (?:you|the call|them|to)\b/i, /\bconnect you (?:to|with)\b/i, /연결해\s*드리/, /\b(?:will|can|could|try to|let me|going to|shall I|to a person|please) transfer\b/i],
   },
   {
     kind: 'end call',
