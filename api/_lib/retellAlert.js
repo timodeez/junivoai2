@@ -8,6 +8,7 @@
 
 import { createHmac } from 'node:crypto';
 import { verify } from 'retell-sdk';
+import { mayUseDefaultRoute, seesContacts } from './clients.js';
 
 // Post-call analysis fields the Retell agents must define (see docs/retell-config-checklist.md).
 export const ANALYSIS_FIELDS = [
@@ -135,12 +136,12 @@ export function shouldAlert(fields, { alertOnAll = false } = {}) {
 
 // A follow-up flag can be true even if the caller hung up during readback.
 // Never put contact details or treatment information in an external notice.
-export function formatAlert(fields, businessName = '') {
+export function formatAlert(fields, businessName = '', { dashboard = false } = {}) {
   const business = clean(businessName, 40);
   const title = [business, fields.urgency === 'high' ? 'Urgent call review' : 'Call review'].filter(Boolean).join(' — ');
   return [
     title,
-    'Open Call History in Retell to review this call.',
+    dashboard ? 'Sign in at https://www.junivoai.com/login to see who called and the number they gave.' : 'Open Call History in Retell to review this call.',
     'Only return a call after checking consent and the final number confirmed by the caller. Never use caller ID as a substitute.',
   ].join('\n');
 }
@@ -161,8 +162,11 @@ export function parseRoutes(raw) {
   }
 }
 
-export function routeFor(routes, agentId) {
-  return (agentId && routes[agentId]) || routes.default || null;
+// The default route belongs to the first client. Any other agent needs its own entry,
+// so a missing one fails loudly instead of alerting the wrong business.
+export function routeFor(routes, agentId, env = {}) {
+  if (agentId && routes[agentId]) return routes[agentId];
+  return mayUseDefaultRoute(env, agentId) ? routes.default || null : null;
 }
 
 async function fetchWithTimeout(fetchImpl, url, init, ms = 5000) {
@@ -366,7 +370,7 @@ export async function handleRetellWebhook({ rawBody, signature, env = process.en
 
   const routes = parseRoutes(env.ALERT_ROUTES);
   if (Object.keys(routes).length === 0) return { status: 503, body: { alerted: false, reason: 'missing configuration' } };
-  const route = routeFor(routes, fields.agentId);
+  const route = routeFor(routes, fields.agentId, env);
   if (!route) {
     console.error('No alert route for this agent');
     return { status: 503, body: { alerted: false, reason: 'no route' } };
@@ -387,7 +391,7 @@ export async function handleRetellWebhook({ rawBody, signature, env = process.en
 }
 
 async function deliverReview(route, fields, env, fetchImpl, alertKey) {
-  const text = formatAlert(fields, route.business);
+  const text = formatAlert(fields, route.business, { dashboard: seesContacts(env, fields.agentId) });
   const { sent, failed } = await sendAlert(route, text, { env, fetchImpl, callId: alertKey });
   if (sent === 0 && failed === 0) {
     // A config problem a retry can't fix (e.g. every email_to address is invalid).

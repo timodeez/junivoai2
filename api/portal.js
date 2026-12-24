@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { reserveDraft, writeIntro } from './_lib/offerDraft.js';
 import { loadFeed } from './_lib/portalFeed.js';
+import { FIRST_CLIENT, clientFor, loadClients, publicConfig } from './_lib/clients.js';
 import { createStore } from './_lib/portalStore.js';
 import { emptyRecords, applyChange, currentUpdates } from './_lib/portalRecords.js';
 
@@ -23,23 +24,6 @@ function trusted(headers, env) {
   return ['www.junivoai.com','junivoai.com'].includes(host) && headers.origin === 'https://'+host;
 }
 
-function settings(env) {
-  const retell = 'https://dashboard.retellai.com/'+encodeURIComponent(env.PORTAL_RETELL_ORG);
-  return {
-    clinic:'SkinPress MedSpa', phone:'(562) 356-7154', writable:true, draftsEnabled:!!env.OPENAI_API_KEY?.trim(),
-    book:'https://skinpressmedspa.com/#book-now', manage:'https://blvd.app/@skinpressmedspa/login',
-    packages:'https://skinpressmedspa.com/packages/',
-    social:'https://app.manychat.com/'+encodeURIComponent(env.PORTAL_MANYCHAT_ID)+'/cms',
-    meta:'https://adsmanager.facebook.com/adsmanager/manage/campaigns?act='+encodeURIComponent(env.PORTAL_META_ID),
-    calls:retell+'/call-history', chats:retell+'/chat-history',
-    offers:[
-      {code:'SP01',name:'LaseMD Ultra',n:3,price:1300,word:'ULTRA'},
-      {code:'SP02',name:'PicoSure Pro',n:3,price:1800,word:'PICO'},
-      {code:'SP03',name:'PicoSure Pro',n:5,price:2500,word:'FIVE'}
-    ]
-  };
-}
-
 async function sendCode(env, fetchImpl, to, code, nonce) {
   const response = await fetchImpl('https://api.resend.com/emails', {
     method:'POST', redirect:'error', signal:AbortSignal.timeout(8000),
@@ -50,7 +34,12 @@ async function sendCode(env, fetchImpl, to, code, nonce) {
   if (!response.ok) throw Error('mail');
 }
 
-export function makePortal({env=process.env, store, fetchImpl=fetch, now=Date.now, feed=loadFeed}={}) {
+function within(promise, ms) {
+  let timer;
+  return Promise.race([promise,new Promise((_,no)=>{timer=setTimeout(()=>no(Error('slow')),ms);})]).finally(()=>clearTimeout(timer));
+}
+
+export function makePortal({env=process.env, store, fetchImpl=fetch, now=Date.now, feed=loadFeed, readMs=6000}={}) {
   return async (req,res) => {
     res.setHeader('Cache-Control','private, no-store, max-age=0');
     res.setHeader('X-Robots-Tag','noindex, nofollow');
@@ -72,7 +61,8 @@ export function makePortal({env=process.env, store, fetchImpl=fetch, now=Date.no
       const clear = () => res.setHeader('Set-Cookie',[cookie(SESSION,'',0),cookie(CHALLENGE,'',0)]);
       if (action==='logout') clear();
       if (!signin && !sid) return action==='logout'?ok():denied();
-      const addresses = (env.PORTAL_EMAILS || '').split(',').map(s=>s.trim().toLowerCase()).filter(Boolean);
+      const clients = loadClients(env);
+      const addresses = clients.flatMap(c=>c.emails);
       if (!/^[a-f0-9]{64}$/.test(env.PORTAL_SECRET||'') || !addresses.length ||
         (!store && (!env.BLOB_READ_WRITE_TOKEN || !env.PORTAL_DATA_KEY)) ||
         (env.VERCEL && env.VERCEL_ENV!=='production')) return fail(503,'unavailable');
@@ -81,8 +71,7 @@ export function makePortal({env=process.env, store, fetchImpl=fetch, now=Date.no
       const db = store || createStore(env);
       const time = now();
       const email = typeof body.email==='string'?body.email.trim().toLowerCase():'';
-      const config = settings(env);
-      const profile = expires => ok({expires,config});
+      const profile = (expires,client) => ok({expires,config:publicConfig(client,env)});
       const account = email => 'auth-'+hash('email/'+email);
       const active = user => ({
         challenges:(user?.challenges||[]).filter(x=>x.expires>time && x.tries<5),
@@ -128,49 +117,62 @@ export function makePortal({env=process.env, store, fetchImpl=fetch, now=Date.no
         const expires = time + SESSION_MS;
         user.challenges=user.challenges.filter(x=>x!==item);
         user.sessions=user.sessions.filter(x=>x.id!==hash('session/'+sid)).slice(-4);
-        user.sessions.push({id:hash('session/'+session),expires});
+        user.sessions.push({id:hash('session/'+session),expires,client:clientFor(clients,email).id});
         // A concurrent verification of the same code must lose the conditional write.
         await db.write(path,user,etag);
         res.setHeader('Set-Cookie',[cookie(SESSION,session,SESSION_MS),cookie(CHALLENGE,'',0)]);
-        return profile(expires);
+        return profile(expires,clientFor(clients,email));
       }
-      for (const addr of addresses) {
+      // One client's unreadable or slow login record must not lock out or delay the others.
+      let unread = false;
+      const found = await Promise.any(addresses.map(async addr=>{
         const path = account(addr);
-        const {data,etag} = await db.read(path);
+        const {data,etag} = await within(db.read(path),readMs).catch(error=>{unread=true;throw error;});
         const user = active(data);
         const session = user.sessions.find(x=>x.id===hash('session/'+sid));
-        if (!session) continue;
+        if (!session) throw Error('other');
+        return {addr,path,etag,user,session};
+      })).catch(()=>null);
+      if (found) {
+        const {addr,path,etag,user,session} = found;
+        // The login decides the client, never the request. A session opened for one client
+        // ends if that email is moved to another. Sessions from before clients were
+        // recorded can only be SkinPress.
+        const client = clientFor(clients,addr);
+        if ((session.client ?? FIRST_CLIENT)!==client.id) return denied();
+        const config = publicConfig(client,env);
         if (action==='logout') {
           user.sessions=user.sessions.filter(x=>x!==session);
           await db.write(path,user,etag);
           return ok();
         }
-        if (action==='session') return profile(session.expires);
+        if (action==='session') return profile(session.expires,client);
         if (action==='draft') {
           if (!config.draftsEnabled) return fail(503,'unavailable');
           const offer = config.offers.find(o=>o.code===body.offer);
-          if (!offer || !['en','ko'].includes(body.language) || Object.keys(body).length!==3) return fail(400,'invalid');
-          if (!await reserveDraft(db,time)) return fail(429,'draft_limit');
-          const intro = await writeIntro({name:offer.name,language:body.language,key:env.OPENAI_API_KEY.trim(),fetchImpl});
+          if (!offer || !config.languages.includes(String(body.language).toUpperCase()) || !['en','ko'].includes(body.language) || Object.keys(body).length!==3) return fail(400,'invalid');
+          if (!await reserveDraft(db,time,client)) return fail(429,'draft_limit');
+          const intro = await writeIntro({name:offer.name,kind:client.kind,language:body.language,key:env.OPENAI_API_KEY.trim(),fetchImpl});
           return ok({intro});
         }
         if (action==='data') {
-          const [activity,record] = await Promise.all([feed({env,fetchImpl,now:time}),db.read('desk')]);
+          const [activity,record] = await Promise.all([feed({env,client,fetchImpl,now:time}),db.read(client.records)]);
           const saved = record.data || emptyRecords();
           return ok({...activity,...saved,updates:currentUpdates(saved.updates,activity.items),asOf:time});
         }
         if (action==='save') {
-          const record = await db.read('desk');
+          const record = await db.read(client.records);
           const current = record.data || emptyRecords();
           if (body.revision!==current.revision) return fail(409,'conflict');
           let next;
           try { next = applyChange(current,body.change,config,time); }
           catch { return fail(400,'invalid'); }
-          await db.write('desk',next,record.etag);
+          await db.write(client.records,next,record.etag);
           return ok(next);
         }
         return fail(400,'invalid');
       }
+      if (unread) return fail(503,'unavailable');
       return action==='logout'?ok():denied();
     } catch (error) {
       if (error?.code==='conflict') return fail(409,'conflict');

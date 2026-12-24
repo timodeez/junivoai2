@@ -24,6 +24,7 @@ const Footer = ({ t, setPage }) => {
             {link('sales-agent', t.footer.links.sales)}
             {link('chatbot', t.footer.links.chat)}
             {link('product', t.footer.links.analytics)}
+            {link('industries', t.industries.title)}
             {link('pricing', t.footer.links.pricing)}
           </ul>
         </div>

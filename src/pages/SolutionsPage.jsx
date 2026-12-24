@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { CheckCircle2, Stethoscope, Scale, Wrench, Building } from 'lucide-react';
 
-const SolutionsPage = ({ t }) => {
+const SolutionsPage = ({ t, setPage }) => {
     const [activeTab, setActiveTab] = useState('Medical');
     const tabs = {
         Medical: { icon: Stethoscope, key: 'Medical' },
@@ -27,6 +27,7 @@ const SolutionsPage = ({ t }) => {
                 <div className="text-center mb-16">
                     <h1 className="text-3xl sm:text-5xl md:text-6xl font-extrabold mb-6 text-slate-900 tracking-tight">{t.solutions.title}</h1>
                     <p className="text-xl text-slate-600 max-w-3xl mx-auto leading-relaxed">{t.solutions.subtitle}</p>
+                    <button type="button" onClick={() => setPage('industries')} className="mt-6 font-semibold text-blue-700 hover:underline">{t.industries.browse}</button>
                 </div>
 
                 {/* Industry Tabs */}

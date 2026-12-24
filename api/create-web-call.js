@@ -1,9 +1,5 @@
 import Retell from 'retell-sdk';
-
-const ALLOWED_AGENTS = [
-  'agent_b102f121a6b37b2e6a4b4a1f79',
-  'agent_05f11e21300b9eed83d7b4a89e',
-];
+import { startDemo } from './_lib/demoCall.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -16,22 +12,11 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'Server configuration error' });
   }
 
-  const { agent_id } = req.body;
-
-  if (!agent_id) {
-    return res.status(400).json({ error: 'agent_id is required' });
-  }
-
-  if (!ALLOWED_AGENTS.includes(agent_id)) {
-    return res.status(403).json({ error: 'Agent not allowed' });
-  }
-
-  try {
-    const retellClient = new Retell({ apiKey });
-    const webCallResponse = await retellClient.call.createWebCall({ agent_id });
-    res.status(200).json({ access_token: webCallResponse.access_token });
-  } catch (err) {
-    console.error('Retell API error:', err.message);
-    res.status(500).json({ error: 'Failed to create web call' });
-  }
+  // Vercel sets x-real-ip itself; a visitor can't choose it.
+  const ip = req.headers['x-real-ip'] || req.socket?.remoteAddress || '';
+  const result = await startDemo({
+    body: req.body, headers: req.headers, ip,
+    createCall: (options) => new Retell({ apiKey }).call.createWebCall(options),
+  });
+  return res.status(result.status).json(result.body);
 }

@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 const stages = ['New', 'Contacted', 'Link sent', 'Booked', 'Showed', 'Paid', 'Closed'];
 const columns = ['date', 'code', 'spend', 'inquiries', 'booked', 'showed', 'paid', 'revenue'];
 const fields = ['campaign', 'stage', 'revenue', 'resolved'];
-const pacific = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Los_Angeles' });
+const dayIn = (timeZone = 'America/Los_Angeles') => new Intl.DateTimeFormat('sv-SE', { timeZone });
 
 export function emptyRecords() {
   return { revision: 0, manual: [], updates: {}, ledger: [] };
@@ -27,9 +27,9 @@ function key(row) {
   return row.date + '/' + row.code;
 }
 
-function mergeLedger(ledger, entries, codes, now) {
+function mergeLedger(ledger, entries, codes, now, timeZone) {
   check(Array.isArray(entries) && entries.length >= 1 && entries.length <= 90);
-  const today = pacific.format(now);
+  const today = dayIn(timeZone).format(now);
   const seen = new Set();
   const rows = new Map(ledger.map(row => [key(row), row]));
   for (const row of entries) {
@@ -55,7 +55,7 @@ export function applyChange(previous, change, config, now = Date.now()) {
   const next = { ...previous, revision: previous.revision + 1 };
   if (change?.type === 'ledger') {
     exact(change, ['type', 'entries']);
-    next.ledger = mergeLedger(previous.ledger, change.entries, codes, now);
+    next.ledger = mergeLedger(previous.ledger, change.entries, codes, now, config.timeZone);
     return next;
   }
   const manual = change?.type === 'manual';

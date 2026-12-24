@@ -65,7 +65,7 @@ function Login({lang, setLang, enter, notice}) {
     <section className="relative hidden w-[44%] overflow-hidden lg:flex flex-col justify-between p-14 xl:p-20" style={{background:'radial-gradient(ellipse at 67% 68%,#215acf 0%,#133789 48%,#0a1e50 100%)'}}>
       <a href={ko?"/?lang=ko":"/?lang=en"} aria-label="JuniVo Ai"><Logo dark /></a>
       <div className="relative z-10 mb-20 text-white">
-        <div className="mb-6 text-xs font-semibold tracking-[.19em] uppercase text-blue-200">{t('Clinic workspace','클리닉 업무 공간')}</div>
+        <div className="mb-6 text-xs font-semibold tracking-[.19em] uppercase text-blue-200">{t('Client workspace','고객 업무 공간')}</div>
         <h2 className="max-w-lg text-5xl xl:text-6xl leading-[1.08] tracking-[-.04em] font-semibold">{t('Your front desk,','프런트 데스크를')}<br/>{t('in one place.','한곳에서.')}</h2>
         <p className="mt-6 max-w-sm text-lg leading-7 text-blue-100">{t('Review calls, follow up on messages and track each visit from inquiry to payment.','통화와 문자를 확인하고 첫 문의부터 결제까지 진행 상황을 관리하세요.')}</p>
       </div>
@@ -87,7 +87,7 @@ function Login({lang, setLang, enter, notice}) {
         {!step && notice && <div role="status" className="mt-4 text-sm text-blue-700">{notice}</div>}
         <form className="mt-7" onSubmit={submit}>
           <label className="text-sm font-semibold" htmlFor="credential">{step?t('Sign-in code','인증 코드'):t('Email address','이메일 주소')}</label>
-          <input key={step?'code':'email'} id="credential" ref={input} required disabled={busy} className={'mt-2 w-full rounded-xl border border-slate-300 px-4 py-3.5 outline-none focus:ring-4 focus:ring-blue-100 focus:border-blue-500 '+(step?'text-center text-xl tracking-[.23em] tabular-nums':'text-base')} type={step?'text':'email'} inputMode={step?'numeric':'email'} autoComplete={step?'one-time-code':'email'} maxLength={step?32:254} pattern={step?'[0-9]{8}':undefined} placeholder={step?'00000000':'you@clinic.com'} value={step?code:email} onChange={e=>step?setCode(e.target.value.replace(/\D/g,'').slice(0,8)):setEmail(e.target.value)}/>
+          <input key={step?'code':'email'} id="credential" ref={input} required disabled={busy} className={'mt-2 w-full rounded-xl border border-slate-300 px-4 py-3.5 outline-none focus:ring-4 focus:ring-blue-100 focus:border-blue-500 '+(step?'text-center text-xl tracking-[.23em] tabular-nums':'text-base')} type={step?'text':'email'} inputMode={step?'numeric':'email'} autoComplete={step?'one-time-code':'email'} maxLength={step?32:254} pattern={step?'[0-9]{8}':undefined} placeholder={step?'00000000':'you@business.com'} value={step?code:email} onChange={e=>step?setCode(e.target.value.replace(/\D/g,'').slice(0,8)):setEmail(e.target.value)}/>
           {error && <p className="mt-3 text-sm text-rose-700" role="alert">{error}</p>}
           <button type="submit" disabled={busy} className="mt-5 w-full flex items-center justify-center gap-3 bg-blue-600 rounded-xl px-4 py-3.5 font-semibold text-white hover:bg-blue-700 disabled:opacity-60">
             {step?t('Log in','로그인'):t('Send sign-in code','인증 코드 받기')}{busy?<LoaderCircle size={18} className="animate-spin"/>:<ArrowRight size={18}/>}

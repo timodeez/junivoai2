@@ -118,12 +118,14 @@ export function checkFlow(name, flow, { agent = {}, scope = 'flow' } = {}) {
 
   for (const node of nodes) {
     if (node.id === start) continue;
+    if (node.global_node_setting) continue; // reachable from every step
     if (incoming.get(node.id) === 0) errors.push(`${label(node)}: no incoming edge (orphaned)`);
   }
 
   // Reachability from the start node.
   const reach = new Set();
-  const stack = start && byId.has(start) ? [start] : [];
+  const globals = nodes.filter((n) => n.global_node_setting).map((n) => n.id);
+  const stack = start && byId.has(start) ? [start, ...globals] : [];
   while (stack.length) {
     const id = stack.pop();
     if (reach.has(id)) continue;

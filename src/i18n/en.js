@@ -132,6 +132,7 @@ const en = {
       micRequired: "Allow microphone access in your browser settings, then try again. If this browser has no microphone support, open the demo in Safari or Chrome.",
       cancel: "Cancel connection",
       errorOccurred: "Couldn’t connect. Check microphone access and your connection, then try again.",
+      demoLimit: "The demo is busy or has reached today's limit. Try again in a few minutes, or book a call and we'll show you live.",
     },
     product: {
       analytics: {
@@ -148,6 +149,12 @@ const en = {
             { title: "AI-Powered Sentiment Analysis", desc: "Real-time sentiment scoring detects caller frustration, satisfaction, and intent. Know how every interaction lands — not just what was said, but how it felt." },
             { title: "Post-Call AI Analysis", desc: "Automated summaries, outcome tagging, and conversion tracking on every call. Surface patterns across hundreds of conversations in seconds." }
         ]
+    },
+    industries: {
+      title: "Industries", subtitle: "A receptionist that already knows how calls work in your business, day and night.",
+      browse: "Browse every industry", all: "All industries", sample: "Sample call with a made-up business", cta: "Book a call",
+      englishOnly: "",
+      groups: { health: "Health and care", legal: "Legal", home: "Home and property", luxury: "Luxury, travel and events" },
     },
     solutions: {
       insight: "Industry insight", sample: "Sample conversation", call: "How JuniVo answers a call",

@@ -5,11 +5,8 @@ export default defineConfig({
   plugins: [react()],
   server: {
     proxy: {
-      '/api/portal': { target: 'http://localhost:3001', changeOrigin: false },
-      '/api': {
-        target: 'http://localhost:3001',
-        changeOrigin: true,
-      },
+      // Keep the original host: the dashboard and the demo call only accept their own site.
+      '/api': { target: 'http://localhost:3001', changeOrigin: false },
     },
   },
 })

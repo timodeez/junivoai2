@@ -10,7 +10,7 @@ const button = 'inline-flex items-center justify-center gap-2 rounded-xl border 
 const primary = 'inline-flex items-center justify-center rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50';
 const input = 'mt-1 block w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-500';
 const money = n => n.toLocaleString('en-US', {style:'currency', currency:'USD', minimumFractionDigits:Number.isInteger(n) ? 0 : 2, maximumFractionDigits:2});
-const todayPT = () => new Intl.DateTimeFormat('sv-SE', {timeZone:'America/Los_Angeles'}).format(new Date());
+const today = (timeZone='America/Los_Angeles') => new Intl.DateTimeFormat('sv-SE', {timeZone}).format(new Date());
 const metrics = ['spend','inquiries','booked','showed','paid','revenue'];
 const columns = ['date','code', ...metrics];
 const labels = ['Date','Code','Spend','Inquiries','Booked','Showed','Paid','Collected'];
@@ -23,10 +23,10 @@ function Link({href, children}) {
 }
 
 // Only accept the aggregate template. Quoted fields cannot contain commas or newlines.
-function validate(raw, offers) {
+function validate(raw, offers, zone) {
   const {date, code} = raw;
   if (!/^\d{4}-\d\d-\d\d$/.test(date) || !Number.isFinite(Date.parse(date)) ||
-      new Date(date).toISOString().slice(0,10) !== date || date > todayPT()) throw Error('Use a valid date through today in Pacific time.');
+      new Date(date).toISOString().slice(0,10) !== date || date > today(zone)) throw Error('Use a valid date through today.');
   if (!offers.some(o => o.code === code)) throw Error('Choose a listed campaign code.');
   const row = {date, code};
   for (const k of metrics) {
@@ -41,7 +41,7 @@ function validate(raw, offers) {
   return row;
 }
 
-function readCsv(text, offers) {
+function readCsv(text, offers, zone) {
   const lines = text.replace(/^\uFEFF/, '').trim().split(/\r?\n/);
   const cells = line => line.split(',').map(s => s.trim().replace(/^"([^"]*)"$/, '$1'));
   if (cells(lines.shift()).join(',').toLowerCase() !== columns.join(',') || !lines.length || lines.length > 90) {
@@ -52,7 +52,7 @@ function readCsv(text, offers) {
     try {
       const values = cells(line);
       if (values.length !== columns.length) throw Error('Expected eight columns.');
-      const row = validate(Object.fromEntries(columns.map((k,j) => [k, values[j]])), offers);
+      const row = validate(Object.fromEntries(columns.map((k,j) => [k, values[j]])), offers, zone);
       if (seen.has(keyFor(row))) throw Error('Duplicate date and campaign code.');
       seen.add(keyFor(row));
       return row;
@@ -86,7 +86,7 @@ function Table({entries, edit}) {
 function Ads({config, ledger, save, writing, drafts, setDrafts}) {
   const { offers } = config;
   const [filter, setFilter] = useState('');
-  const [date, setDate] = useState(todayPT);
+  const [date, setDate] = useState(() => today(config.timeZone));
   const [code, setCode] = useState(offers[0]?.code || '');
   const [staged, stage] = useState([]);
   const [error, setError] = useState('');
@@ -125,7 +125,7 @@ function Ads({config, ledger, save, writing, drafts, setDrafts}) {
     if (locked || stale || staged.length) return;
     setError('');
     let row;
-    try { row = validate({...Object.fromEntries(new FormData(event.currentTarget)),date,code}, offers); }
+    try { row = validate({...Object.fromEntries(new FormData(event.currentTarget)),date,code}, offers, config.timeZone); }
     catch (err) { setError(err.message); return; }
     if(await save({type:'ledger',entries:[row]}))discard();
   }
@@ -136,7 +136,7 @@ function Ads({config, ledger, save, writing, drafts, setDrafts}) {
     setLoading(true); setError(''); stage([]);
     try {
       if (file.size > 64000) throw Error('Use an aggregate CSV under 64 KB.');
-      stage(readCsv(await file.text(), offers));
+      stage(readCsv(await file.text(), offers, config.timeZone));
     } catch (err) { setError(err instanceof DOMException ? 'Could not read the CSV.' : err.message); }
     finally { setLoading(false); }
   }
@@ -157,7 +157,7 @@ function Ads({config, ledger, save, writing, drafts, setDrafts}) {
     <section className={card}>
       <h2 className={title}>Daily ledger{readOnly && ' · Read-only'}</h2>
       {readOnly ? <p className={note}>This version is read-only. Entry, editing and CSV import are unavailable.</p> :
-        <p className={note}>Group by first inquiry date in Pacific time. Verify bookings and payments in Boulevard. Matching dates and codes replace the entire row.</p>}
+        <p className={note}>Group by first inquiry date in your local time. Verify bookings and payments in {config.bookingSystem}. Matching dates and codes replace the entire row.</p>}
       {draftIds.length>0&&<div className="mt-3 rounded-xl bg-blue-50 px-4 py-3 text-sm text-blue-950">
         <p>Unsaved entries stay here while you switch sections. Save before reloading or signing out.</p>
         <div className="mt-2 flex flex-wrap gap-2">
@@ -169,7 +169,7 @@ function Ads({config, ledger, save, writing, drafts, setDrafts}) {
       {stale&&<p role="alert" className="mt-3 text-sm text-amber-800">Someone updated this row. Copy your values before discarding the draft to review the latest totals.</p>}
       {!readOnly && <form ref={form} onSubmit={submit} className="mt-4">
         <fieldset disabled={locked || staged.length > 0} className="grid min-w-0 grid-cols-2 gap-3 text-sm font-medium text-slate-700 sm:grid-cols-4">
-          <label className="min-w-0">Date<input required type="date" className={input} max={todayPT()} value={date} onChange={e=>{setDate(e.target.value);setError('');}}/></label>
+          <label className="min-w-0">Date<input required type="date" className={input} max={today(config.timeZone)} value={date} onChange={e=>{setDate(e.target.value);setError('');}}/></label>
           <label className="min-w-0">Campaign<select className={input} required value={code} onChange={e=>{setCode(e.target.value);if(filter)setFilter(e.target.value);setError('');}}>{codes}</select></label>
           {metrics.map((k,i) => <label key={k} className="min-w-0">{labels[i+2]}{dollar(k) && ' ($)'}<input className={input} type="number" required name={k} disabled={!date || !code || stale} inputMode={dollar(k)?'decimal':'numeric'} min="0" step={dollar(k) ? '0.01' : '1'} value={values[k]} onChange={e=>{
               const value=e.target.value;
@@ -205,7 +205,8 @@ function Offers({config, lang, request, expired, state, dispatch}) {
   const offer = config.offers.find(o=>o.code===state.code) ?? config.offers[0];
   if (!offer) return <section className={card}>No offers configured.</section>;
   const {name, price, n, word, code} = offer;
-  const language = state.language ?? (/^ko/i.test(lang) ? 'ko' : 'en');
+  const bilingual = config.languages?.includes('KO') !== false;
+  const language = bilingual ? state.language ?? (/^ko/i.test(lang) ? 'ko' : 'en') : 'en';
   const ko = language==='ko';
   const {key, cost, margin, intro, original, warning} = offerDraft(state, code, language);
   const drafting = state.pending===key;
@@ -241,7 +242,7 @@ function Offers({config, lang, request, expired, state, dispatch}) {
           <span className={note}>{o.n} sessions · {money(o.price)} total</span>
         </button>)}
       </div>
-      <div className="mt-5 flex flex-wrap gap-2">{['English','한국어'].map((l,i) => <button key={l} aria-pressed={ko===!!i} className={ko===!!i ? primary : button} onClick={() => change({type:'language', language:i?'ko':'en'})}>{l}</button>)}</div>
+      {bilingual&&<div className="mt-5 flex flex-wrap gap-2">{['English','한국어'].map((l,i) => <button key={l} aria-pressed={ko===!!i} className={ko===!!i ? primary : button} onClick={() => change({type:'language', language:i?'ko':'en'})}>{l}</button>)}</div>}
       <p className={note+' mt-2'}>Drafts and costs stay with each offer until you reload or sign out.</p>
       {config.draftsEnabled&&<div className="mt-4 space-y-2">
         <div className="flex flex-wrap gap-2">
@@ -299,7 +300,7 @@ function Messages({config}) {
         <li>Review free-text DMs and staff requests in Manychat. Pause automation there before taking over.</li>
         <li>Log one inquiry per conversation. Keep names, contact details and health information in the original inbox.</li>
         <li>Check the referring ad before assigning a campaign. A keyword alone does not prove paid traffic.</li>
-        <li>Verify prices and package terms before payment. Confirm bookings and collected revenue in Boulevard.</li>
+        <li>Verify prices and package terms before payment. Confirm bookings and collected revenue in {config.bookingSystem}.</li>
       </ol>
       <Link href={config.social}>Open Manychat</Link>
     </section>

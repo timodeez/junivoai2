@@ -15,7 +15,8 @@ const LiveCallCard = ({ t, call, selectedAgent, setSelectedAgent }) => {
   const isConnecting = callStatus === 'connecting';
   const isEnded = callStatus === 'ended';
   const isBlocked = callStatus === 'blocked';
-  const isError = callStatus === 'error' || isBlocked;
+  const isLimited = callStatus === 'limit';
+  const isError = callStatus === 'error' || isBlocked || isLimited;
   const canStart = !isActive && !isConnecting;
   const lines = (transcript || []).filter((l) => l.content).slice(-4);
   const scrollRef = useRef(null);
@@ -79,7 +80,7 @@ const LiveCallCard = ({ t, call, selectedAgent, setSelectedAgent }) => {
           {isActive && (agentTalking ? t.hero.agentSpeaking : t.hero.listening)}
           {isConnecting && t.hero.connecting}
           {isEnded && t.hero.callEnded}
-          {isError && <span className="text-red-600">{isBlocked?t.hero.micRequired:t.hero.errorOccurred}</span>}
+          {isError && <span className="text-red-600">{isLimited?t.hero.demoLimit:isBlocked?t.hero.micRequired:t.hero.errorOccurred}</span>}
           {callStatus === 'idle' && t.hero.tapToTry}
         </p>
       </div>
