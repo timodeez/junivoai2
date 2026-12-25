@@ -19,7 +19,8 @@ export default function LiveCallCard({ t, call, selectedAgent, setSelectedAgent,
   useEffect(() => {
     if (busy) { setCheck(null); return; }
     const controller = new AbortController();
-    checkDemoAvailability(selectedAgent, { signal: controller.signal }).then(status => {
+    // Only "Check again" reads the saved limits here. Starting a call checks them too.
+    checkDemoAvailability(selectedAgent, { signal: controller.signal, limits: attempt > 0 }).then(status => {
       if (!controller.signal.aborted) setCheck({ id: selectedAgent, status });
     }).catch(() => {
       if (!controller.signal.aborted) setCheck({ id: selectedAgent, status: 'error' });
@@ -38,7 +39,7 @@ export default function LiveCallCard({ t, call, selectedAgent, setSelectedAgent,
   else if (active) message = agentTalking ? t.hero.agentSpeaking : t.hero.listening;
   else if (connecting) message = t.hero.connecting;
   else if (paused) {
-    if (availability === 'checking') message = ko ? '음성 데모 확인 중…' : 'Checking voice availability…';
+    if (availability === 'checking' && !['paused', 'limit'].includes(callStatus)) message = ko ? '음성 데모 확인 중…' : 'Checking voice availability…';
     else if (availability === 'limit' || callStatus === 'limit') message = ko ? '현재 음성 데모 한도에 도달했어요.' : 'The voice demo has reached its limit.';
     else message = ko ? '지금은 음성 데모를 이용할 수 없어요.' : 'Live voice is currently unavailable.';
   }

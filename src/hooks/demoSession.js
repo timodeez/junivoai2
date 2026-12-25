@@ -12,16 +12,17 @@ function unavailable(status) {
   return 'error';
 }
 
-// The server checks configuration and reads the current allowances. Never
-// request a call, load Retell or access a media device while browsing.
-export async function checkDemoAvailability(agentId, { signal, fetchImpl = fetch, timeout = 8000 } = {}) {
+// While browsing, ask only whether the demo is switched on. Pass limits once a
+// visitor acts: it also reads the saved allowances. Neither
+// check requests a call, loads Retell or accesses a media device.
+export async function checkDemoAvailability(agentId, { signal, limits = false, fetchImpl = fetch, timeout = 8000 } = {}) {
   if (!agentId || signal?.aborted) return 'error';
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal?.addEventListener('abort', abort, { once: true });
   const timer = setTimeout(abort, timeout);
   try {
-    const response = await requestDemo(fetchImpl, { agent_id: agentId, check_only: true }, controller.signal);
+    const response = await requestDemo(fetchImpl, { agent_id: agentId, check_only: limits ? 'limits' : true }, controller.signal);
     if (!response.ok) return unavailable(response.status);
     const result = await response.json();
     return !controller.signal.aborted && result?.available === true ? 'ready' : 'error';
@@ -61,7 +62,8 @@ export async function requestDemoMicrophone(browser, signal) {
 // A single controller per attempt prevents cancelled calls from restarting later.
 export function beginDemo({
   agentId, loadSdk, checkMic = signal => requestDemoMicrophone(navigator, signal),
-  fetchImpl = fetch, status, talking, transcript, audioBlocked = () => {}, timeout = 25000,
+  fetchImpl = fetch, checkLimits = signal => checkDemoAvailability(agentId, { signal, limits: true, fetchImpl }),
+  status, talking, transcript, audioBlocked = () => {}, timeout = 25000,
   greetingOnly = false, greetingResult = () => {},
 }) {
   const controller = new AbortController();
@@ -104,7 +106,13 @@ export function beginDemo({
   async function start() {
     // A greeting uses the standard reservation, but publishes no audio.
     // Never query permissions, probe a device or fall back to a two-way call.
-    if (!greetingOnly && !await checkMic(controller.signal)) return finish('blocked');
+    if (!greetingOnly) {
+      // Never ask for the microphone when the allowance is already used up.
+      const limits = await checkLimits(controller.signal);
+      if (finished) return;
+      if (limits !== 'ready') return finish(limits);
+      if (!await checkMic(controller.signal)) return finish('blocked');
+    }
     if (finished) return;
     const { RetellWebClient, RetellClient } = await loadSdk();
     if (finished) return;

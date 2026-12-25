@@ -271,7 +271,7 @@ test('Express ignores forwarded addresses and Vercel requires its own client hea
 test('the two language preflights never write, return secrets or call Retell, and starts recheck quota', async () => {
   const store = memoryStore();
   const { send, requests } = endpoint({ DEMO_DAILY_LIMIT: '1' }, 201, store);
-  const check = agent_id => send({}, 'POST', { agent_id, check_only: true });
+  const check = agent_id => send({}, 'POST', { agent_id, check_only: 'limits' });
   const results = await Promise.all(Array.from({ length: 100 }, (_, i) => check(DEMO_AGENTS[i % 2])));
   for (const response of results) {
     assert.equal(response.code, 200);
@@ -286,13 +286,29 @@ test('the two language preflights never write, return secrets or call Retell, an
   assert.equal(requests.length, 1);
 });
 
+test('opening the homepage never reads or writes storage', async () => {
+  let used = 0;
+  const store = { async read() { used++; return { data: null, etag: null }; }, async write() { used++; } };
+  const { send, requests } = endpoint({ DEMO_DAILY_LIMIT: '1' }, 201, store);
+  for (let i = 0; i < 100; i++) {
+    const response = await send({}, 'POST', { agent_id: DEMO_AGENTS[i % 2], check_only: true });
+    assert.equal(response.code, 200);
+    assert.deepEqual(response.body, { available: true });
+  }
+  assert.equal(used, 0);
+  assert.equal((await send({}, 'POST', { agent_id: DEMO_AGENTS[0], check_only: 'limits' })).code, 200);
+  assert.equal(used, 1);
+  assert.equal(requests.length, 0);
+});
+
 test('unconfigured, unsafe, cross-site and malformed readiness requests cannot issue calls', async () => {
   const agent_id = DEMO_AGENTS[0];
-  const check = { agent_id, check_only: true };
+  const check = { agent_id, check_only: 'limits' };
   for (const settings of [{ DEMO_DAILY_LIMIT: '0' }, { DEMO_RETELL_API_KEY: undefined },
     { PORTAL_VOICE_IDS: agent_id }, { PORTAL_CLIENTS: 'not JSON' }]) {
     const { send, requests } = endpoint(settings);
     assert.equal((await send({}, 'POST', check)).code, 503);
+    assert.equal((await send({}, 'POST', { agent_id, check_only: true })).code, 503);
     assert.equal(requests.length, 0);
   }
   const { send, requests } = endpoint({}, 201, { async read() { throw Error('unavailable'); } });

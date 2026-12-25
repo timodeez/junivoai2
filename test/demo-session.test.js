@@ -17,7 +17,7 @@ function demo(overrides={}) {
     stopCall(){ stops++;events.call_ended(); }
   }
   const cancel=beginDemo({
-    agentId:'demo', checkMic:async()=>true, loadSdk:async()=>({RetellWebClient,RetellClient:class {}}),
+    agentId:'demo', checkLimits:async()=>'ready', checkMic:async()=>true, loadSdk:async()=>({RetellWebClient,RetellClient:class {}}),
     fetchImpl:async()=>({ok:true,json:async()=>gateway}),
     status:s=>status.push(s),talking:v=>speech.push(v),transcript:v=>transcript.push(v),
     ...overrides,
@@ -75,8 +75,15 @@ test('missing or denied mic prevents creating a demo, unknown permission uses th
 test('cancelling during the microphone check does not start the SDK',async()=>{
   let release,starts=0;
   const d=demo({checkMic:()=>new Promise(r=>{release=r;}),loadSdk:()=>starts++});
-  d.cancel();release(true);await tick();
+  await tick();d.cancel();release(true);await tick();
   assert.equal(starts,0);assert.deepEqual(d.status,[]);
+});
+
+test('cancelling during the limit check never opens the microphone prompt',async()=>{
+  let release,prompts=0;
+  const d=demo({checkLimits:()=>new Promise(r=>{release=r;}),checkMic:async()=>{prompts++;return true;}});
+  await tick();d.cancel();release('ready');await tick();
+  assert.equal(prompts,0);assert.equal(d.starts(),0);assert.deepEqual(d.status,[]);
 });
 
 test('malformed transcript values are ignored and only the latest four lines remain',async()=>{
@@ -106,11 +113,31 @@ test('passive checks only request availability and distinguish unavailable from 
     assert.deepEqual(sent, { url: '/api/create-web-call', method: 'POST', request: { agent_id: 'demo', check_only: true } });
     assert.equal(result, expected);
   }
+  let asked;
+  await checkDemoAvailability('demo', { limits: true, fetchImpl: async (url, init) => {
+    asked = JSON.parse(init.body);
+    return Response.json({ available: true });
+  } });
+  assert.deepEqual(asked, { agent_id: 'demo', check_only: 'limits' });
   const canceled = new AbortController();
   const pending = checkDemoAvailability('demo', { signal: canceled.signal, fetchImpl: (_, { signal }) =>
     new Promise((_, reject) => signal.addEventListener('abort', () => reject(Error('cancelled')))) });
   canceled.abort();
   assert.equal(await pending, 'error');
+});
+
+test('a used-up or paused demo stops before the mic prompt and before requesting a call', async () => {
+  for (const [code, expected] of [[429, 'limit'], [503, 'paused'], [502, 'error']]) {
+    const sent = [];
+    let prompts = 0;
+    const d = demo({ checkLimits: undefined, checkMic: async () => { prompts++; return true; },
+      fetchImpl: async (_, init) => { sent.push(JSON.parse(init.body)); return Response.json({}, { status: code }); } });
+    for (let i = 0; i < 5; i++) await tick();
+    assert.deepEqual(d.status, [expected]);
+    assert.deepEqual(sent, [{ agent_id: 'demo', check_only: 'limits' }]);
+    assert.equal(prompts, 0);
+    assert.equal(d.starts(), 0);
+  }
 });
 
 test('denying the initial mic prompt or cancelling while it is open never requests a reservation', async () => {
