@@ -61,7 +61,22 @@ test('both directories and every detail page render the selected language and pr
   });
   try {
     const { default: Page } = await server.ssrLoadModule('/src/pages/IndustriesPage.jsx');
+    const { default: Home } = await server.ssrLoadModule('/src/pages/HomePage.jsx');
+    const { default: Navbar } = await server.ssrLoadModule('/src/components/Navbar.jsx');
     for (const [lang, industries] of Object.entries({ en, ko })) {
+      const t = translations[lang];
+      const home = renderToStaticMarkup(createElement(Home, { lang, t }));
+      const nav = renderToStaticMarkup(createElement(Navbar, { lang, t, currentPage: 'home' }));
+      assert.ok(nav.includes('/login?lang=' + lang));
+      for (const id of ['demo','sample','how-it-works','faq','roi']) {
+        assert.equal(home.split('id="' + id + '"').length, 2);
+      }
+      assert.match(home, /href="#sample"/);
+      assert.ok(home.includes('/industries?lang=' + lang));
+      assert.ok(home.includes(t.hero.headlineHighlight));
+      assert.ok(home.includes(examplesFor(industries[0], lang)[0].label));
+      for (const item of industries) assert.ok(home.includes('value="' + item.id + '"'));
+      assert.doesNotMatch(home, /Try voice demo|음성 데모 시작|Hear the greeting without a mic/);
       const render = slug => renderToStaticMarkup(createElement(Page, { t: translations[lang], lang, slug }));
       const directory = render();
       for (const item of industries) {

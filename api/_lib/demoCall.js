@@ -8,9 +8,10 @@ export const DEMO_AGENTS = [
   'agent_b102f121a6b37b2e6a4b4a1f79',
   'agent_05f11e21300b9eed83d7b4a89e',
 ];
-export const MAX_CALL_MS = 3 * 60 * 1000;
+export const MAX_CALL_MS = 60 * 1000;
+export const START_WINDOW_MS = 3 * 60 * 1000;
 const PER_VISITOR = 4;
-const AT_ONCE = 3; // starts within one call length
+const AT_ONCE = 3; // keep the original three-minute spending window
 const pacific = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Los_Angeles' });
 const limit = value => /^\d{1,4}$/.test(value ?? '') ? Number(value) : 0;
 const paused = () => ({ status: 503, body: { error: 'Demo paused' } });
@@ -24,10 +25,14 @@ function sameSite(headers, env) {
 
 // Include even disabled client entries. A typo in their login must not make
 // an agent eligible for public web calls.
-function isProductionAgent(agent, env) {
+export function isProductionAgent(agent, env) {
   const ids = (env.PORTAL_VOICE_IDS || '').split(',').map(v => v.trim());
   ids.push(env.PORTAL_SMS_ID?.trim());
-  if (env.ALERT_ROUTES) ids.push(...Object.keys(JSON.parse(env.ALERT_ROUTES)));
+  if (env.ALERT_ROUTES) {
+    const routes = JSON.parse(env.ALERT_ROUTES);
+    if (!routes || typeof routes !== 'object' || Array.isArray(routes)) return true;
+    ids.push(...Object.keys(routes).map(id => id.trim()));
+  }
   if (Object.hasOwn(env, 'PORTAL_CLIENTS')) {
     const entries = JSON.parse(env.PORTAL_CLIENTS);
     if (!Array.isArray(entries)) return true;
@@ -68,14 +73,16 @@ function validRecord(data, day) {
 
 // Reserve all three allowances together. Only a conditional write conflict
 // can be retried. A timed-out provider request might already have succeeded.
-async function count(store, visitor, day, now, daily, personal) {
+async function count(store, visitor, day, now, daily, personal, checkOnly) {
   for (let attempt = 0; attempt < 4; attempt++) {
     const { data, etag } = await store.read('demo-quota');
     if (data === null ? etag !== null : !etag || !validRecord(data, day)) throw Error('Invalid demo counter');
     const today = data?.day === day ? data : { day, total: 0, visitors: {} };
     const mine = today.visitors[visitor] ?? 0;
-    const recent = (data?.recent ?? []).filter(t => t > now - MAX_CALL_MS);
+    const recent = (data?.recent ?? []).filter(t => t > now - START_WINDOW_MS);
     if (recent.length >= AT_ONCE || today.total >= daily || mine >= personal) return false;
+    // Advisory only. The actual start always rechecks and reserves atomically.
+    if (checkOnly) return true;
     try {
       await store.write('demo-quota', {
         day, total: today.total + 1, visitors: { ...today.visitors, [visitor]: mine + 1 }, recent: [...recent, now],
@@ -88,9 +95,35 @@ async function count(store, visitor, day, now, daily, personal) {
   return false;
 }
 
+// Only forward the short-lived gateway connection details. Retell's v3
+// response need not echo the agent ID. Reject any conflicting identity.
+function gatewayConnection(call, agent, now) {
+  if (call?.transport !== 'gateway' || (call.agent_id !== undefined && call.agent_id !== agent) ||
+      (call.call_type !== undefined && call.call_type !== 'web_call') ||
+      typeof call.call_id !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(call.call_id) ||
+      typeof call.access_token !== 'string' || !call.access_token || /\s/.test(call.access_token) ||
+      !Array.isArray(call.ice_servers) ||
+      (call.expires_at !== undefined && (!Number.isSafeInteger(call.expires_at) || call.expires_at <= now))) {
+    throw Error('Invalid web call');
+  }
+  const ice_servers = call.ice_servers.map(({ urls, username, credential }) => {
+    const list = Array.isArray(urls) ? urls : [urls];
+    if (!list.length || list.some(url => typeof url !== 'string' || !/^(?:stun|turn)s?:\S+$/i.test(url)) ||
+        (username != null && typeof username !== 'string') ||
+        (credential != null && typeof credential !== 'string')) throw Error('Invalid ICE server');
+    const server = { urls };
+    if (username != null) server.username = username;
+    if (credential != null) server.credential = credential;
+    return server;
+  });
+  return { call_id: call.call_id, access_token: call.access_token, transport: 'gateway', ice_servers };
+}
+
 export async function startDemo({ body, headers = {}, ip = '', env = process.env, store, now = Date.now(), createCall }) {
   if (!sameSite(headers, env)) return { status: 403, body: { error: 'Not allowed' } };
-  if (!DEMO_AGENTS.includes(body?.agent_id) || Object.keys(body).length !== 1) {
+  const checkOnly = body?.check_only === true;
+  if (!DEMO_AGENTS.includes(body?.agent_id) || !Object.hasOwn(body, 'agent_id') ||
+      Object.keys(body).length !== (checkOnly ? 2 : 1)) {
     return { status: 403, body: { error: 'Agent not allowed' } };
   }
   const daily = limit(env.DEMO_DAILY_LIMIT);
@@ -101,8 +134,9 @@ export async function startDemo({ body, headers = {}, ip = '', env = process.env
     if (isProductionAgent(body.agent_id, env)) return paused();
     const day = pacific.format(now);
     const visitor = createHmac('sha256', secret).update('demo/' + day + '/' + network(ip)).digest('hex').slice(0, 16);
-    const allowed = await count(store ?? createStore(env), visitor, day, now, daily, personal);
+    const allowed = await count(store ?? createStore(env), visitor, day, now, daily, personal, checkOnly);
     if (!allowed) return { status: 429, body: { error: 'Demo limit reached' } };
+    if (checkOnly) return { status: 200, body: { available: true } };
   } catch {
     // Never switch to a fresh, per-instance allowance on a storage outage.
     return paused();
@@ -110,10 +144,12 @@ export async function startDemo({ body, headers = {}, ip = '', env = process.env
   try {
     const call = await createCall({
       agent_id: body.agent_id, agent_version: 'latest_published',
-      agent_override: { agent: { max_call_duration_ms: MAX_CALL_MS, end_call_after_silence_ms: 20000 } },
+      agent_override: { agent: {
+        max_call_duration_ms: MAX_CALL_MS, end_call_after_silence_ms: 20000,
+        data_storage_setting: 'basic_attributes_only',
+      } },
     });
-    if (typeof call?.access_token !== 'string' || !call.access_token.trim()) throw Error('Missing token');
-    return { status: 200, body: { access_token: call.access_token } };
+    return { status: 200, body: gatewayConnection(call, body.agent_id, now) };
   } catch {
     return { status: 502, body: { error: 'Failed to create web call' } };
   }

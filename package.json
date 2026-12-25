@@ -8,12 +8,15 @@
     "dev:server": "node server.js",
     "dev:all": "node server.js & vite",
     "build": "vite build",
+    "postbuild": "node scripts/demo-agents-check.mjs --deployment",
     "preview": "vite preview",
     "start": "npm run build && node server.js",
     "test": "node --test \"test/*.test.js\"",
     "retell:check": "node scripts/retell-graph-check.mjs",
+    "demo:check": "node scripts/demo-agents-check.mjs",
     "templates:check": "node templates/check-all.mjs",
-    "client:new": "node templates/build.mjs"
+    "client:new": "node templates/build.mjs",
+    "client:connect": "node templates/connect.mjs"
   },
   "dependencies": {
     "@vercel/blob": "2.9.0",
@@ -23,7 +26,7 @@
     "lucide-react": "^0.469.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "retell-client-js-sdk": "^2.0.7",
+    "retell-client-js-sdk": "3.0.5",
     "retell-sdk": "^5.4.0"
   },
   "devDependencies": {

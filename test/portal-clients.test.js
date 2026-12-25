@@ -88,6 +88,28 @@ function fixture(env = { ...base }) {
 
 const inquiry = (campaign = '') => ({ type: 'manual', channel: 'Instagram', lang: 'EN', campaign, stage: 'New', revenue: 0, resolved: false });
 
+test('connection checks follow the signed-in workspace and cannot disclose other clients or delivery secrets', async () => {
+  const f = fixture({ ...base, RETELL_WEBHOOK_API_KEY: 'webhook-secret', ALERT_ROUTES: JSON.stringify({
+    default: { email_to: 'private@skinpress.test' },
+    agent_cars_01: { email_to: ['private@crownline.test'] },
+  }) });
+  const clinic = await f.login(DENTAL);
+  const fleet = await f.login(CARS);
+  const data = await f.send({ action: 'data', client: cars.id, connections: { callAlerts: 'configured' } }, clinic.cookie);
+  assert.deepEqual(data.body.connections, { calls: 'connected', callAlerts: 'missing', booking: 'configured' });
+  const other = await f.send({ action: 'data' }, fleet.cookie);
+  assert.deepEqual(other.body.connections, {
+    calls: 'connected', texts: 'connected', callAlerts: 'configured', textAlerts: 'configured', booking: 'manual',
+  });
+  assert.deepEqual(f.asked, [['agent_dental_01'], ['agent_cars_01'], ['agent_cars_sms']]);
+  const swapped = await f.send({ action: 'data' }, clinic.cookie, fleet.workspace);
+  assert.equal(swapped.code, 409);
+  assert.equal(swapped.body.connections, undefined);
+  const anonymous = await f.send({ action: 'data' });
+  assert.equal(anonymous.code, 401);
+  assert.equal(anonymous.body.connections, undefined);
+});
+
 test('each login sees only its own business in the session', async () => {
   const f = fixture();
   const { cookie, config } = await f.login(DENTAL);
