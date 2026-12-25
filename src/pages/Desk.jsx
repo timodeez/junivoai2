@@ -2,7 +2,7 @@ import React,{useEffect,useReducer,useRef,useState} from 'react';
 import {Activity,ArrowUpRight,ArrowRight,BarChart3,CalendarCheck2,Check,ChevronRight,CircleAlert,ClipboardList,
   Inbox,LayoutDashboard,LoaderCircle,LogOut,MessageCircle,MessagesSquare,Phone,Plug,Plus,RefreshCw,Tags,X} from 'lucide-react';
 import {Logo} from '../components/Navbar.jsx';
-import {deskSetup, deskState, filterDesk, needs, stages} from './deskState.js';
+import {deskSetup, deskState, editChange, filterDesk, needs, stages} from './deskState.js';
 import PortalMarketing from './PortalMarketing.jsx';
 import { offerReducer } from './offerDrafts.js';
 
@@ -31,9 +31,7 @@ function Edit({row,config,close,save,writing,error}) {
     event.preventDefault();
     if(writing)return;
     const fields=Object.fromEntries(new FormData(event.currentTarget));
-    const change={...(manual?{type:'manual',channel:fields.channel,lang:fields.lang}:{type:'update',id:row.id}),
-      stage,campaign:fields.campaign,resolved:fields.resolved==='on',revenue:stage==='Paid'?Number(fields.revenue):0};
-    if(await save(change))close();
+    if(await save(editChange(row,fields,stage)))close();
   }
   return <dialog ref={ref} onCancel={e=>{e.preventDefault();if(!writing)close();}} className="rounded-3xl p-0 w-[94vw] max-w-md backdrop:bg-slate-950/40 text-slate-900" aria-labelledby="editor">
     <form className="space-y-5 p-6" onSubmit={submit}>

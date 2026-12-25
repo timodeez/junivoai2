@@ -31,6 +31,16 @@ export function deskSetup(config = {}) {
   };
 }
 
+// What the editor saves. The server needs every field, but a client without
+// offers has no campaign menu, so its form never sends one.
+export function editChange(row, fields, stage) {
+  return {
+    ...(row.id ? { type: 'update', id: row.id } : { type: 'manual', channel: fields.channel, lang: fields.lang }),
+    stage, campaign: fields.campaign ?? '', resolved: fields.resolved === 'on',
+    revenue: stage === 'Paid' ? Number(fields.revenue) : 0,
+  };
+}
+
 export const needs = row => row.review && !row.resolved;
 export function filterDesk(rows, {channel, language, review, stage}) {
   const subset = rows.filter(r => (!channel || r.channel === channel)

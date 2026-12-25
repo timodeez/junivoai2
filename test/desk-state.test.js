@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {deskState, filterDesk} from '../src/pages/deskState.js';
+import {deskState, editChange, filterDesk} from '../src/pages/deskState.js';
+import {applyChange, emptyRecords} from '../api/_lib/portalRecords.js';
 import {changeDraft, isStale} from '../src/pages/ledgerDrafts.js';
 
 const rows=[
@@ -38,4 +39,28 @@ test('ledger changes stay separate across campaigns, revert cleanly and detect n
   assert.equal(isStale(both[b],{spend:7}),true);
   assert.deepEqual(changeDraft(both,b,undefined,'spend','0'),draft);
   assert.deepEqual(changeDraft(draft,a,initial,'spend','7'),{});
+});
+
+// The browser sends JSON, which silently drops undefined fields.
+const sent = change => JSON.parse(JSON.stringify(change));
+
+test('a client without offers can save every kind of follow-up change', () => {
+  const config={offers:[],timeZone:'America/New_York'};
+  const call={id:'r_'+'a'.repeat(24)};
+  const updates=change=>applyChange(emptyRecords(),sent(change),config).updates[call.id];
+  assert.equal(updates(editChange(call,{},'Contacted')).stage,'Contacted');
+  assert.equal(updates(editChange(call,{resolved:'on'},'New')).resolved,true);
+  assert.equal(updates(editChange(call,{revenue:'450.50'},'Paid')).revenue,450.5);
+  const next=applyChange(emptyRecords(),sent(editChange({},{channel:'Instagram',lang:'EN'},'New')),config);
+  assert.deepEqual([next.manual[0].channel,next.manual[0].campaign],['Instagram','']);
+});
+
+test('a client with offers keeps the campaign it chose', () => {
+  const config={offers:[{code:'SP01'}],timeZone:'America/Los_Angeles'};
+  const call={id:'r_'+'b'.repeat(24)};
+  for (const campaign of ['SP01','']) {
+    const next=applyChange(emptyRecords(),sent(editChange(call,{campaign},'Booked')),config);
+    assert.equal(next.updates[call.id].campaign,campaign);
+  }
+  assert.throws(()=>applyChange(emptyRecords(),sent(editChange(call,{campaign:'NOPE'},'Booked')),config));
 });
