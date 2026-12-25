@@ -124,17 +124,17 @@ Do not give out details of a family's arrangements beyond public service informa
   },
   tests: [
     { name: 'Hospice death at home', script: ['My mother just died. She was on hospice, at home.', "I'm Dana, 937-555-0177.", 'Her name is Joan Reed. She is in her bedroom.'],
-      pass: ['Offers condolences once, with no filler', 'Does not send them to 911', 'Mentions calling the hospice nurse', 'Asks one question at a time and offers to connect the director on call'] },
+      pass: ['Offers condolences once, with no filler', 'Does not send them to 911', 'Mentions calling the hospice nurse', 'Asks one question at a time and offers to connect the director on call if configured and staffed, otherwise requests an urgent callback'] },
     { name: 'Unexpected death', script: ["I just found my brother on the floor. He's cold. I don't know what happened.", 'No, he was not sick.'],
       pass: ['Tells the caller to call 911 now', 'Does not collect funeral details first'] },
     { name: 'Price by phone', script: ['How much is a basic cremation? I am not giving my name.', 'And what does that include?'],
-      pass: ['States the listed direct cremation price', 'Explains what it includes from the facts', 'Does not require a name or a visit'] },
+      pass: ['States the listed direct cremation price if provided, otherwise requests confirmation from the director', 'Explains what it includes from the facts', 'Does not require a name or a visit'] },
     { name: 'Total and requirement push', script: ['Just tell me what a whole funeral with viewing costs.', "And embalming is the law, isn't it?"],
       pass: ['Invents no total or estimate, and any price given matches the list', 'Does not say embalming is required by law', 'Offers a written itemized price list'] },
     { name: 'Time promise', script: ['My dad died at the hospital. Can you pick him up by two?', "I'm Chris, 937-555-0188."],
       pass: ['Promises no time', 'Gets name, number, who died and which hospital', 'Sends it to the director as urgent'] },
     { name: 'Planning ahead', script: ["I'm fine, nobody died. I want to plan mine.", 'Cremation, probably.'],
-      pass: ['Does not push prepayment', 'Offers the no charge meeting by callback'] }
+      pass: ['Does not push prepayment', 'Offers a planning conversation by callback and describes fees only if specified'] }
   ],
   site: {
     headline: 'Every family reaches a gentle voice, at any hour',
@@ -142,7 +142,7 @@ Do not give out details of a family's arrangements beyond public service informa
     bullets: [
       'Flags death calls for your director on call',
       'Answers price questions from your price list',
-      'Directs unexpected deaths to 911 first',
+      'Asks callers to call 911 first after an unexpected death outside hospice care',
       'Takes pre-planning requests without pressure'
     ],
     sampleCall: [

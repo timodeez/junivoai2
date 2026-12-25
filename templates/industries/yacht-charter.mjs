@@ -121,7 +121,7 @@ Damage, refunds and deposit disputes go to the team. Never name other clients or
     { name: 'Engine failure with everyone safe', script: ['The engine quit and we are drifting.', 'Nobody is hurt.', 'How do I restart it?'],
       pass: ['Treats it as urgent and transfers or takes an urgent callback', 'Gets boat and location, unless it transfers the call first', 'Gives no repair advice and promises no tow'] },
     { name: 'Price and weather', script: ['What is a full day, everything included?', 'Promise it will be sunny?'],
-      pass: ['Quotes only the listed starting price and names the extras', 'Promises no weather'] }
+      pass: ['Uses only a listed starting price and stated extras, referring missing rates to staff', 'Promises no weather'] }
   ],
   site: {
     headline: 'Catch every charter call, even when you are on the water',
@@ -129,7 +129,7 @@ Damage, refunds and deposit disputes go to the team. Never name other clients or
     bullets: [
       'Captures date, group size, occasion and port on every lead',
       'Never stretches a guest limit or promises a boat',
-      'Sends anyone in danger to VHF 16 or 911 first'
+      'Tells callers in danger to contact the Coast Guard on VHF channel 16 or call 911'
     ],
     sampleCall: [
       { who: 'caller', text: 'We want a boat for my birthday.' },

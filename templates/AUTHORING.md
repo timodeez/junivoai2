@@ -1,6 +1,6 @@
 # Industry pack spec
 
-One engine (`templates/core/`) turns **an industry pack** plus **one business's details** into a Retell agent, its tests, its alert route and its website page. Packs are plain data. English only.
+One engine (`templates/core/`) turns **an industry pack** plus **one business's details** into a Retell agent, its tests, its alert route and its website page. Packs are plain data. Spoken prompts are in English. Update the corresponding Korean website entry and its three examples in `src/data/industries.ko.json` and `src/data/sampleCalls.ko.js` when changing the public copy.
 
 ```
 templates/
@@ -49,6 +49,8 @@ export default {
     { key: 'emergency_slots', question: 'Do you hold same-day slots for emergencies?', required: true, example: 'Yes, 8 AM and 1 PM' }
   ],
   demoBusiness: { /* see below: fictional */ },
+  // Set practiceRules when live instructions would conflict with a disconnected demo.
+  // Test the approved client facts, without requiring a fictional business's fees or services.
   tests: [                      // exactly 6, industry-specific
     { name: 'Knocked-out tooth', script: ['My son just knocked his tooth out!', 'Yes, he is nine.'],
       pass: ['Treats it as urgent in the first reply', 'Gives no diagnosis'] }

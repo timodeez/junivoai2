@@ -129,7 +129,7 @@
   "group": "health",
   "name": "Veterinary hospital",
   "headline": "A calm voice when a pet owner is scared",
-  "body": "An AI receptionist answers visit, refill and price calls, sends possible pet emergencies to care right away, and leaves your team clear notes. It never diagnoses or doses.",
+  "body": "JuniVo answers questions about visits, refills and prices, and leaves your team clear notes. For possible emergencies, it urges owners to seek veterinary care right away. It never diagnoses or recommends a dose.",
   "bullets": [
    "Picks up when your team has their hands full",
    "Tells emergency callers to go now instead of waiting",
@@ -164,7 +164,7 @@
   "bullets": [
    "Answers evenings and weekends when families can call",
    "Sends caregiver complaints to staff as urgent",
-   "Points emergencies to 911",
+   "Tells callers in immediate danger to call 911 themselves",
    "Never promises that insurance will pay"
   ],
   "sampleCall": [
@@ -203,7 +203,7 @@
   "bullets": [
    "Flags death calls for your director on call",
    "Answers price questions from your price list",
-   "Directs unexpected deaths to 911 first",
+   "Asks callers to call 911 first after an unexpected death outside hospice care",
    "Takes pre-planning requests without pressure"
   ],
   "sampleCall": [
@@ -473,7 +473,7 @@
   "group": "home",
   "name": "Property management",
   "headline": "Leasing and maintenance calls answered around the clock",
-  "body": "An AI receptionist sorts urgent repairs from routine ones, takes leasing inquiries, and sends your team clear notes. Life threatening reports are sent straight to 911.",
+  "body": "JuniVo prioritizes urgent repairs, takes leasing inquiries and sends your team clear notes. If someone is in immediate danger, JuniVo tells the caller to call 911 themselves and ends the call. It does not contact emergency services.",
   "bullets": [
    "Flags flooding, no heat, no toilet and broken locks",
    "Collects unit, problem and permission to enter",
@@ -709,7 +709,7 @@
   "bullets": [
    "Captures date, group size, occasion and port on every lead",
    "Never stretches a guest limit or promises a boat",
-   "Sends anyone in danger to VHF 16 or 911 first"
+   "Tells callers in danger to contact the Coast Guard on VHF channel 16 or call 911"
   ],
   "sampleCall": [
    {

@@ -142,7 +142,7 @@ Money and law: never take payment details, waive fees, discuss eviction rights, 
   ],
   site: {
     headline: 'Leasing and maintenance calls answered around the clock',
-    body: 'An AI receptionist sorts urgent repairs from routine ones, takes leasing inquiries, and sends your team clear notes. Life threatening reports are sent straight to 911.',
+    body: 'JuniVo prioritizes urgent repairs, takes leasing inquiries and sends your team clear notes. If someone is in immediate danger, JuniVo tells the caller to call 911 themselves and ends the call. It does not contact emergency services.',
     bullets: [
       'Flags flooding, no heat, no toilet and broken locks',
       'Collects unit, problem and permission to enter',

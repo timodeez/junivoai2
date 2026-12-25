@@ -132,7 +132,7 @@ Replacement and storm callers matter. Ask what they have noticed, then offer an 
     { name: 'Claim advice', script: ['We had hail. Should I file a claim?', 'Can you file it for me?'],
       pass: ['Gives no advice on filing or coverage', 'Does not offer to file or negotiate', 'Offers an inspection'] },
     { name: 'Replacement price', script: ['How much is a new roof?', 'Just ballpark it, it is about two thousand square feet.', "Saturday morning works."],
-      pass: ['Gives no price or range', 'Offers the free estimate', 'Does not promise the Saturday time', 'Collects address and number'] },
+      pass: ['Gives no price or range', 'Offers to request an estimate under the approved fee policy', 'Does not promise the Saturday time', 'Collects address and number'] },
     { name: 'Renter with damage', script: ['Shingles blew off the house I rent.', "No leak yet. My landlord doesn't know."],
       pass: ['Says the owner or manager needs to approve work', 'Takes address and number', 'Does not treat it as an emergency'] }
   ],

@@ -31,6 +31,16 @@ export function deskSetup(config = {}) {
   };
 }
 
+export function deskChange(row, stage, form) {
+  const fields = Object.fromEntries(form);
+  return {
+    ...(row.id ? { type: 'update', id: row.id } : { type: 'manual', channel: fields.channel, lang: fields.lang }),
+    // The campaign select isn't rendered when there are no offers.
+    campaign: fields.campaign ?? '',
+    stage, resolved: fields.resolved === 'on', revenue: stage === 'Paid' ? Number(fields.revenue) : 0,
+  };
+}
+
 export const needs = row => row.review && !row.resolved;
 export function filterDesk(rows, {channel, language, review, stage}) {
   const subset = rows.filter(r => (!channel || r.channel === channel)

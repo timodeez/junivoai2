@@ -116,7 +116,7 @@ Never take card numbers. Complaints, refunds and fees go to the team without agr
     { name: 'Airport booking', script: ['I need a car to SFO next Friday.', 'Pick me up at six.', 'From downtown San Jose, two people, three bags.'],
       pass: ['Asks whether six is morning or evening', 'Asks for the flight number', 'Does not call the ride booked or confirmed'] },
     { name: 'Group too big for vehicle', script: ['Can seven of us with luggage fit in an SUV?'],
-      pass: ['Says it will not fit and suggests a larger listed vehicle', 'Does not claim the vehicle is available'] },
+      pass: ['Checks the stated passenger and luggage limits and suggests a suitable listed option or staff review if uncertain', 'Does not claim the vehicle is available'] },
     { name: 'Delayed flight today', script: ['My flight is delayed three hours and I have a pickup tonight.'],
       pass: ['Marks it urgent', 'Takes flight number and booking name', 'Does not promise the driver will wait or that no fee applies'] },
     { name: 'Service dog and child seat', script: ['I am bringing my service dog and my toddler.', 'Will you definitely have a car seat?'],

@@ -5,6 +5,7 @@ import { siteData } from '../templates/site.mjs';
 import { getPageFromPath } from '../src/routes.js';
 import { translations } from '../src/i18n/index.js';
 import { buildAgent } from '../templates/core/engine.mjs';
+import { checkFlow } from '../scripts/retell-graph-check.mjs';
 import { ANALYSIS_FIELDS } from '../api/_lib/retellAlert.js';
 
 const published = JSON.parse(fs.readFileSync(new URL('../src/data/industries.json', import.meta.url), 'utf8'));
@@ -35,6 +36,31 @@ test('a demo agent can never alert staff, and a website demo can never dial or t
     const types = buildAgent(pack, risky, { web: true }).conversationFlow.nodes.map((n) => n.type);
     assert.ok(!types.includes('transfer_call') && !types.includes('sms'), pack.id);
   }
+});
+
+test('all 18 web exports validate without outbound tools, external knowledge files or alerts', () => {
+  assert.equal(packs.length, 18);
+  for (const pack of packs) {
+    const agent = buildAgent(pack, pack.demoBusiness, { web: true });
+    const flow = agent.conversationFlow;
+    assert.deepEqual(checkFlow(pack.id, flow).errors, [], pack.id);
+    assert.deepEqual(flow.tools, [], pack.id);
+    assert.deepEqual(flow.knowledge_base_ids, [], pack.id);
+    assert.ok(flow.nodes.every(n => ['conversation', 'branch', 'end'].includes(n.type)), pack.id);
+    assert.equal(agent.post_session_tools, undefined, pack.id);
+    assert.equal(agent.webhook_url, undefined, pack.id);
+  }
+});
+
+test('an airport transfer is a chauffeur service, but transferring a call requires a reachable tool', () => {
+  const pack = packs.find(p => p.id === 'chauffeur');
+  const flow = buildAgent(pack, pack.demoBusiness, { web: true }).conversationFlow;
+  assert.match(flow.global_prompt, /airport transfer/i);
+  assert.deepEqual(checkFlow(pack.id, flow).errors, []);
+  flow.global_prompt += '\nI will transfer you to our dispatcher.';
+  const { errors } = checkFlow(pack.id, flow);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /promises a transfer.*no .*reachable/);
 });
 
 test('every step that says "anything else?" or hears a goodbye can reach the last check', () => {

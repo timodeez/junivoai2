@@ -35,7 +35,7 @@ const en = {
           "Answers from your website and approved FAQ",
           "Texts the booking link only when the caller agrees",
           "Callback alerts to your desk with name, number, service and time",
-          "Emergencies are told to call 911",
+          "Tells callers in immediate danger to call 911 themselves",
           "Every call recorded and transcribed for review"
         ],
         previewTitle: "Sample conversation",
@@ -153,7 +153,7 @@ const en = {
     industries: {
       title: "Industries", subtitle: "A receptionist that already knows how calls work in your business, day and night.",
       browse: "Browse every industry", all: "All industries", sample: "Sample call with a made-up business", cta: "Book a call",
-      englishOnly: "",
+      sampleLanguage: "",
       groups: { health: "Health and care", legal: "Legal", home: "Home and property", luxury: "Luxury, travel and events" },
     },
     pricing: {

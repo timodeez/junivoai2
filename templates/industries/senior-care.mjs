@@ -143,7 +143,7 @@ Collect only name, number, relationship, town and the need. No diagnosis details
     bullets: [
       'Answers evenings and weekends when families can call',
       'Sends caregiver complaints to staff as urgent',
-      'Points emergencies to 911',
+      'Tells callers in immediate danger to call 911 themselves',
       'Never promises that insurance will pay'
     ],
     sampleCall: [

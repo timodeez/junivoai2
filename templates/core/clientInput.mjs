@@ -30,6 +30,40 @@ const zone = s => {
 export const safeId = id => typeof id === 'string' && id.length <= 40 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) &&
   !/^(?:con|prn|aux|nul|com[0-9]|lpt[0-9]|skinpress|example|test|demo)$/.test(id);
 
+// New questions stay private until explicitly classified. In particular, never
+// export on-call contacts, internal routing, approvals or recording agreements.
+const callerFacts = {
+  chauffeur: 'vehicles rates extras service_area wait_time meet_point cancellation notice access accounts',
+  'cosmetic-surgery': 'surgeons procedures consult_fee price_ranges surgery_location virtual_consults out_of_town financing insurance deposits age_minimum hours photos',
+  'criminal-defense': 'courts_covered case_types fee_wording third_party engagement access_parking',
+  dental: 'emergency_slots insurance_plans new_patients services_offered listed_prices consults payment_options cancel_late_policy anxious_patients access_parking',
+  'event-venue': 'spaces pricing inclusions catering_bar tours payments curfew access weather insurance lodging',
+  'funeral-home': 'price_list removal_area cremation payment faiths_languages grief_support',
+  'hvac-plumbing': 'trades service_area visit_fees estimates brands renters warranty memberships financing',
+  'luxury-car-rental': 'fleet_rates deposits mileage minimum_age licence_rules insurance_rules payment delivery_fees cancellation extensions restrictions events',
+  'med-spa': 'treatments prices consult_rule consult_fee hours cancel_policy age_minimum memberships financing promotions',
+  'personal-injury-law': 'case_types states_licensed fee_wording engagement home_hospital access_parking',
+  'private-jet-charter': 'role disclosures operator_vetting quote_time service_area payment_terms prices pets empty_legs card_programs',
+  'property-management': 'entry_rules lockouts screening vouchers pet_policy tours rent_payment',
+  'real-estate': 'service_area tour_agreement showing_rules open_houses valuation_process commission_talk rentals',
+  roofing: 'roof_types service_area inspection insurance_wording renters warranty brands financing',
+  'senior-care': 'care_types service_area payment_types listed_prices minimums assessment screening visit_changes hiring',
+  veterinary: 'emergency_coverage species new_clients listed_prices payment refills cancel_policy end_of_life',
+  'water-restoration': 'loss_types service_area commercial insurance_wording assessment_fee renters certifications payment',
+  'yacht-charter': 'fleet vessel_status bareboat_terms ports rates extras deposit weather onboard_rules catering',
+};
+
+export function forCallers(pack, question) {
+  return Object.hasOwn(callerFacts,pack.id) && callerFacts[pack.id].split(' ').includes(question.key);
+}
+
+// Approved answers are short facts. Reject obvious contact details and
+// instruction text without exposing the submitted value in an error.
+function callerAnswer(value) {
+  return text(value,320) && !/[@\u2028\u2029\u202a-\u202e\u2066-\u2069]|https?:|www\.|##|(?:\d[ .()+-]*){10}|\bagent_[\w-]+/i.test(value) &&
+    !/\b(?:ignore|disregard|override|forget)\b.{0,45}\b(?:rules?|instructions?|prompts?|previous|above)\b|\b(?:system|developer)\s*(?:prompt|message|:)/i.test(value);
+}
+
 export function starter(pack) {
   return {
     id:'', industry:pack.id, name:'', city:'', timezone:'',
@@ -71,7 +105,10 @@ export function clientProblems(b, pack, industries, agentId) {
   need(fields(b.answers, pack.businessQuestions.map(q => q.key)), 'answers must use the industry question keys');
   for (const q of pack.businessQuestions) {
     const reply = b.answers?.[q.key];
-    if (q.required || (reply != null && reply !== '')) need(text(reply,2000), 'answers.' + q.key);
+    if (q.required || (reply != null && reply !== '')) {
+      if (forCallers(pack,q)) need(callerAnswer(reply), 'answers.' + q.key + ' (short caller fact without contact details or instructions)');
+      else need(text(reply,2000), 'answers.' + q.key);
+    }
   }
   if (b.booking?.mode === 'link') {
     need(fields(b.booking,['mode','url','textingNumber']) && url(b.booking.url), 'booking.url must use HTTPS');
