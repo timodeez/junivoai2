@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { makePortal } from '../api/portal.js';
 import { loadClients, clientFor, publicConfig } from '../api/_lib/clients.js';
 import { createStore } from '../api/_lib/portalStore.js';
+import { deskChange, needs } from '../src/pages/deskState.js';
 import { handleRetellWebhook, routeFor, _resetSeen } from '../api/_lib/retellAlert.js';
 import { sign } from 'retell-sdk';
 
@@ -130,7 +131,11 @@ test('saved work stays with the client that saved it', async () => {
   const before = structuredClone(f.rows.get('desk'));
   // A client can't use another client's campaign code.
   assert.equal((await f.send({ action: 'save', revision: 0, change: inquiry('SP01') }, b.cookie)).code, 400);
-  assert.equal((await f.send({ action: 'save', revision: 0, change: inquiry('DN01') }, b.cookie)).code, 200);
+  const form = new FormData();
+  form.set('channel', 'Instagram');
+  form.set('lang', 'EN');
+  form.set('campaign', 'DN01');
+  assert.equal((await f.send({ action: 'save', revision: 0, change: deskChange({}, 'New', form) }, b.cookie)).code, 200);
   assert.deepEqual(f.rows.get('desk'), before);
   assert.equal(f.rows.get('desk-harbor-lane').data.manual[0].campaign, 'DN01');
   const mine = await f.send({ action: 'data' }, b.cookie);
@@ -139,6 +144,59 @@ test('saved work stays with the client that saved it', async () => {
   const { type, channel, lang, ...status } = inquiry();
   const id = before.data.manual[0].id;
   assert.equal((await f.send({ action: 'save', revision: 1, change: { type: 'update', id, ...status } }, b.cookie)).code, 400);
+});
+
+test('a desk with no campaign selector accepts earlier forms that omit campaign', async () => {
+  const f = fixture({ ...base, PORTAL_CLIENTS: JSON.stringify([dental, { ...cars, offers: [] }]) });
+  const a = await f.login(CARS);
+  const b = await f.login(DENTAL);
+  assert.deepEqual(a.config.offers, []);
+  // JSON.stringify drops the undefined field from a form without a select.
+  const { campaign, ...change } = inquiry();
+  const save = (cookie, revision, change) => f.send({ action: 'save', revision, change }, cookie);
+  assert.equal((await save(b.cookie, 0, change)).code, 400);
+  for (const campaign of ['DN01', 'unknown', null, 0]) {
+    assert.equal((await save(a.cookie, 0, { ...change, campaign })).code, 400);
+  }
+  assert.equal((await save(a.cookie, 0, { ...change, notes: 'extra' })).code, 400);
+  const saved = await save(a.cookie, 0, change);
+  assert.equal(saved.code, 200);
+  assert.equal(saved.body.manual[0].campaign, '');
+  const followUp = { type: 'update', id: saved.body.manual[0].id, stage: 'Contacted', resolved: true, revenue: 0 };
+  assert.equal((await save(a.cookie, 1, { ...followUp, campaign: 'DN01' })).code, 400);
+  assert.equal((await save(a.cookie, 1, followUp)).code, 200);
+  const { body } = await f.send({ action: 'data' }, a.cookie);
+  assert.deepEqual(body.updates[followUp.id], { campaign: '', stage: 'Contacted', revenue: 0, resolved: true });
+  assert.equal(f.rows.has('desk-harbor-lane'), false);
+});
+
+test('a no-offer desk logs inquiries and saves follow-ups and payments across reloads', async () => {
+  const f = fixture({ ...base, PORTAL_CLIENTS: JSON.stringify([dental, { ...cars, offers: [] }]) });
+  const { cookie, config } = await f.login(CARS);
+  assert.deepEqual(config.offers, []);
+  const load = async () => (await f.send({ action: 'data' }, cookie)).body;
+  const save = async (revision, row, stage, values) => {
+    const form = new FormData();
+    for (const [name, value] of Object.entries(values)) form.set(name, value);
+    const change = JSON.parse(JSON.stringify(deskChange(row, stage, form)));
+    assert.equal(change.campaign, '');
+    const result = await f.send({ action: 'save', revision, change }, cookie);
+    assert.equal(result.code, 200);
+  };
+  await save(0, {}, 'New', { channel: 'Instagram', lang: 'EN' });
+  const { manual: [inquiry], items: [call] } = await load();
+  assert.ok(needs(inquiry) && needs(call));
+  await save(1, call, 'Contacted', { resolved: 'on' });
+  await save(2, inquiry, 'Paid', { revenue: '125.50', resolved: 'on' });
+  const data = await load();
+  assert.equal(data.revision, 3);
+  assert.equal(needs({ ...call, ...data.updates[call.id] }), false);
+  assert.equal(data.updates[call.id].stage, 'Contacted');
+  assert.deepEqual(data.updates[inquiry.id], { campaign: '', stage: 'Paid', revenue: 125.50, resolved: true });
+  const other = await f.login(DENTAL);
+  const theirs = await f.send({ action: 'data' }, other.cookie);
+  assert.deepEqual(theirs.body.manual, []);
+  assert.deepEqual(theirs.body.updates, {});
 });
 
 test('naming another client in the request changes nothing', async () => {

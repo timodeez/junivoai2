@@ -60,6 +60,10 @@ export function applyChange(previous, change, config, now = Date.now()) {
   }
   const manual = change?.type === 'manual';
   check(manual || change?.type === 'update');
+  // Already-open desks without a campaign selector omitted this field on the wire.
+  if (!codes.size && !Object.hasOwn(change, 'campaign') && Object.getPrototypeOf(change) === Object.prototype) {
+    change = { ...change, campaign: '' };
+  }
   exact(change, manual ? ['type', 'channel', 'lang', ...fields] : ['type', 'id', ...fields]);
   const { campaign, stage, revenue, resolved } = change;
   check((campaign === '' || codes.has(campaign)) && stages.includes(stage));

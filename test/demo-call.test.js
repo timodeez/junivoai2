@@ -165,12 +165,12 @@ test('client agents, malformed directories, unexpected fields and untrusted orig
   assert.equal(calls.length, 0);
 });
 
-function endpoint(settings = {}, providerStatus = 200) {
+function endpoint(settings = {}, providerStatus = 200, store = memoryStore()) {
   const env = { DEMO_RETELL_API_KEY: 'fake-demo-key', DEMO_DAILY_LIMIT: '2',
     DEMO_VISITOR_LIMIT: '1', SECRET_API_KEY_RETELL: 'fake-phone-key', ...settings };
   if (env.DEMO_RETELL_API_KEY === undefined) delete env.DEMO_RETELL_API_KEY;
   const requests = [];
-  const handler = webCallHandler({ env, store: memoryStore(), fetchImpl: async (url, init) => {
+  const handler = webCallHandler({ env, store, fetchImpl: async (url, init) => {
     requests.push({ url, headers: new Headers(init.headers), body: JSON.parse(init.body) });
     return Response.json({ access_token: 'test-token', internal: 'hidden' }, { status: providerStatus });
   } });
@@ -183,6 +183,34 @@ function endpoint(settings = {}, providerStatus = 200) {
   }
   return { requests, send };
 }
+
+test('1,000 simultaneous endpoint requests cannot spend without a shared quota reservation', async () => {
+  for (const failure of ['missing', 'read', 'write', 'conflict']) {
+    let reads = 0;
+    const matches = [];
+    const store = failure === 'missing' ? null : {
+      async read() {
+        reads++;
+        if (failure === 'read') throw Error('offline');
+        return { data: { day: '2000-01-01', total: 0, visitors: {}, recent: [] }, etag: 'v1' };
+      },
+      async write(key, _next, etag) {
+        matches.push([key, etag]);
+        if (failure === 'conflict') throw Object.assign(Error(), { code: 'conflict' });
+        throw Error('offline');
+      },
+    };
+    const { requests, send } = endpoint({ VERCEL: '1' }, 200, store);
+    const results = await Promise.all(Array.from({ length: 1000 }, (_, i) =>
+      send({ 'x-vercel-forwarded-for': '198.51.100.' + (1 + i % 200) })));
+    assert.equal(requests.length, 0, failure);
+    const status = failure === 'conflict' ? 429 : 503;
+    assert.ok(results.every(r => r.code === status && !r.body.access_token), failure);
+    if (store) assert.equal(reads, failure === 'conflict' ? 4000 : 1000, failure);
+    assert.equal(matches.length, ['write', 'conflict'].includes(failure) ? reads : 0, failure);
+    assert.ok(matches.every(([key, etag]) => key === 'demo-quota' && etag === 'v1'), failure);
+  }
+});
 
 test('endpoint sends exactly one SDK request with the dedicated key and published version', async () => {
   const { requests, send } = endpoint();

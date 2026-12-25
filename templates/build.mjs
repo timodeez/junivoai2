@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { buildAgent } from './core/engine.mjs';
 import { buildTests } from './core/tests.mjs';
 import { costPerMinute, PRICES } from './core/cost.mjs';
-import { clientProblems, safeId, starter } from './core/clientInput.mjs';
+import { clientProblems, forCallers, safeId, starter } from './core/clientInput.mjs';
 import { loadClients } from '../api/_lib/clients.js';
 import { DEMO_AGENTS } from '../api/_lib/demoCall.js';
 import { checkFlow } from '../scripts/retell-graph-check.mjs';
@@ -67,7 +67,11 @@ function intake(pack) {
     '- [ ] If enabled, verify booking URL, texting line and opt-out handling',
     '- [ ] If enabled, check staffed transfer hours and verify no route loops back to the AI',
     '', '## Industry questions',
-    ...pack.businessQuestions.map(q => '- [ ] '+q.question+(q.required ? ' **Required**' : '')+' ('+q.key+')\n  Example — '+q.example),
+    'The receptionist can repeat caller facts. Use approved wording in 320 characters or fewer. Keep staff contacts and internal notes out of caller facts.',
+    'Private review answers stay out of the agent. Configure verified routes separately.',
+    '',
+    ...pack.businessQuestions.map(q => '- [ ] **'+(forCallers(pack,q) ? 'Caller fact' : 'Private review')+'** '+q.question+
+      (q.required ? ' **Required**' : '')+' ('+q.key+')\n  Example — '+q.example),
     '', '## Review with the business',
     ...pack.emergencies.map(e => '- [ ] When '+e.when+' — “'+e.say+'”'),
     '- [ ] Record who approved the emergency wording in emergencyWordingApprovedBy.',

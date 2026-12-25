@@ -21,7 +21,7 @@ Practice builds use fictional data, include no active texting, transfer or post-
 ## Prepare one client
 
 1. Copy the matching blank starter to `templates/businesses/<id>.json`. Use a unique permanent ID with at most 40 lowercase letters, numbers and single hyphens. The ID must match the filename. Avoid industry folder names, system device names and reserved IDs. Never reuse an ID from a retired client. Leave the tracked `_example.json` fictional and unchanged.
-2. Complete the business name, city, seven days of hours, IANA time zone such as `America/Los_Angeles`, public phone number, website and spoken website. Give both address forms or leave both blank for a mobile service. Add at least one service, policy and FAQ. Fill in every required answer and record who approved the emergency wording. The answers are for intake review. Put approved caller-facing facts into the services, policies, hours and FAQs as well.
+2. Complete the business name, city, seven days of hours, IANA time zone such as `America/Los_Angeles`, public phone number, website and spoken website. Give both address forms or leave both blank for a mobile service. Add at least one service, policy and FAQ. Fill in every required answer using the visibility labels in `intake.md` and record who approved the emergency wording.
 3. Verify `alertEmail` and each unique `logins` address. Keep the default callback mode and `transfer: null` unless the business explicitly enables a route. See below for those options.
 4. Run `npm run client:new -- businesses/<id>.json`. The builder validates the entire input batch before writing. A failed validation leaves previous files untouched. Disregard those files until a successful run. Each successful rerun replaces the active folder and retains its previous contents under `templates/out/.previous-*`. Keep those backups private.
 5. Review the draft in `templates/out/<id>/`. If authorized to import, use an unpublished Retell draft, verify that no number is attached and check provider settings against the approved facts. The first settings file contains instructions only.
@@ -29,6 +29,16 @@ Practice builds use fictional data, include no active texting, transfer or post-
 7. Follow [client isolation and staff alerts](../docs/client-isolation.md) before any cutover. Keep the dashboard and alert entries together. Verify consent handling, the correct client login, a refused callback and a corrected number in an approved test. Confirm any spending and live changes separately.
 
 Git ignores private business files and the entire output tree. Keep actual contact lists and settings out of tracked examples, public branches and browser assets. Share only the intended practice folder, never a complete output directory containing client data.
+
+## Review answers before generating an agent
+
+**Caller fact** answers appear in the private agent's instructions and can be repeated to callers. Use short, approved wording of up to 320 characters. A dental office could set `"new_patients": "No, we currently see existing patients only."` The receptionist is instructed to explain the limit and skip routine new-patient intake. A simple yes or no covers only the first question. Give age limits and any other exceptions explicitly. Leave optional answers blank when unknown. Check for conflicts with the listed services, prices, policies and FAQs before import.
+
+**Private review** answers stay in the local intake file. Examples include staff contacts, internal routing and privacy approvals. Never put personal details, phone numbers, email addresses, links or agent instructions into a caller fact. If upgrading from an earlier intake file, regenerate the practice pack and review each answer against the new labels before rebuilding. New questions stay private until added to the industry list in `core/clientInput.mjs`.
+
+Private dental builds include an extra new-patient scenario in `tests.json`. The evaluator checks the approved answer and the caller script never reveals it. The practice packs still contain 16 scenarios each. Review every criterion against the actual services and available routes before running a hosted test.
+
+The builder checks address syntax. Only an approved delivery test can confirm that the right people receive the alert.
 
 ## Optional routing
 

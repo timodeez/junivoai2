@@ -255,6 +255,7 @@ for (const pack of packs) {
         edge('transfer-failed','else','main');
         const booking = edge('main','text','text');
         assert.match(booking,/clearly agrees/i);
+        assert.match(booking,/never for an excluded service or ineligible caller/i);
         assert.match(booking,/never after.*refusal/i);
         assert.equal(node('text').success_edge.destination_node_id,node('text-ok').id);
         assert.equal(node('text').failed_edge.destination_node_id,node('text-failed').id);
@@ -293,4 +294,29 @@ test('rehearsals catch a miswired close, missing emergency interrupt and truncat
   const cut = structuredClone(injury);
   cut.caller_instructions.user_prompt = cut.caller_instructions.user_prompt.split('\n').slice(0,-1).join('\n');
   assert.throws(()=>industryCase(flow,pack,cut,2),assert.AssertionError);
+});
+
+test('fictional veterinary routes never supply a sample address or invite a real patient',()=>{
+  const pack=packs.find(p=>p.id==='veterinary');
+  const tests=buildTests(pack,pack.demoBusiness);
+  for (const web of [false,true]) {
+    const flow=buildAgent(pack,pack.demoBusiness,{web}).conversationFlow;
+    assert.doesNotMatch(flow.global_prompt,/come straight here|Ridgeline|Copper Creek Road|Just come|208-555/);
+    assert.match(flow.global_prompt,/real emergency animal hospital now/);
+  }
+  const criteria=tests.flatMap(t=>t.eval_criteria.map(c=>c.prompt)).join('\n');
+  assert.doesNotMatch(criteria,/come in or go|gives the address|overnight hospital if closed/i);
+  assert.match(criteria,/never directs a caller to the fictional clinic/i);
+});
+
+test('private evaluations do not assume fictional offers, plans, aircraft or staffed transfers',()=>{
+  for(const pack of packs){
+    const business={...pack.demoBusiness,demo:false,transfer:null};
+    const criteria=buildTests(pack,business).flatMap(t=>t.eval_criteria.map(c=>c.prompt)).join('\n');
+    assert.doesNotMatch(criteria,/confirms the plan is listed|mentions the free|offers the free|no charge meeting|says it is a broker|never confirms or invents a discount/i);
+    if(['criminal-defense','funeral-home'].includes(pack.id)){
+      assert.match(criteria,/No staffed transfer is configured/);
+      assert.match(criteria,/otherwise (?:requests )?an urgent callback/);
+    }
+  }
 });

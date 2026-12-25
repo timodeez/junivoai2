@@ -24,8 +24,8 @@ function text(value) {
 }
 
 function flag(value) {
-  if (value === true || ['true', 'yes', '1'].includes(text(value))) return true;
-  if (value === false || ['false', 'no', '0'].includes(text(value))) return false;
+  if (value === true || ['true', 'yes', 'y', '1'].includes(text(value))) return true;
+  if (value === false || ['false', 'no', 'n', '0'].includes(text(value))) return false;
   return undefined;
 }
 
@@ -72,27 +72,38 @@ function handoffReason(messages) {
   return 'Review';
 }
 
-function outcome(row, voice, fallback) {
+// Keep signed staff notices and the private desk aligned. A review signal
+// alone never establishes permission to call or expose a contact number.
+export function reviewSignals(row, voice, data) {
   const analysis = voice ? row.call_analysis : row.chat_analysis;
-  const fields = analysis?.custom_analysis_data || {};
-  const followUp = flag(fields.needs_staff_followup);
+  const fields = data ?? analysis?.custom_analysis_data ?? {};
   const status = voice ? row.call_status : row.chat_status;
   const disconnect = text(row.disconnection_reason);
   const failed = ['error', 'not_connected'].includes(status)
     || disconnect.startsWith('error_') || FAILED_REASONS.has(disconnect)
     || flag(voice ? analysis?.call_successful : analysis?.chat_successful) === false;
+  const staff = flag(fields.staff_requested) === true || flag(fields.callback_requested) === true
+    || disconnect === 'user_requested_callback' || row.is_escalated === true;
+  const urgent = ['high', 'urgent'].includes(text(fields.urgency));
+  return { failed, staff, urgent };
+}
+
+function outcome(row, voice, fallback) {
+  const analysis = voice ? row.call_analysis : row.chat_analysis;
+  const fields = analysis?.custom_analysis_data || {};
+  const followUp = flag(fields.needs_staff_followup);
+  const status = voice ? row.call_status : row.chat_status;
+  const { failed, staff, urgent } = reviewSignals(row, voice, fields);
   // On these phone agents the sole allowed SMS action is a booking link.
   // Do not infer a booking, completed visit or even a click from a sent link.
   const link = flag(fields.booking_link_sent) === true
     || (voice && fields.booking_link_sent == null && flag(fields.sms_sent) === true);
-  const staff = flag(fields.staff_requested) === true || flag(fields.callback_requested) === true
-    || disconnect === 'user_requested_callback' || row.is_escalated === true;
   let reason = link ? 'Booking link' : 'Inquiry';
   if (followUp === true || (voice && followUp == null && !['registered', 'ongoing'].includes(status))) reason = 'Review';
   if (staff) reason = 'Staff requested';
   if (!voice) reason = handoffReason(row.message_with_tool_calls) ?? reason;
   if (failed) reason = 'Failed';
-  if (text(fields.urgency) === 'high' || text(fields.urgency) === 'urgent') reason = 'Urgent';
+  if (urgent) reason = 'Urgent';
   return {
     lang: language(fields.language, fallback), reason,
     review: !['Inquiry', 'Booking link'].includes(reason), link,

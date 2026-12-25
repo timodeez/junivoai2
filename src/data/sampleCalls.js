@@ -1,3 +1,5 @@
+import { koreanScenarios } from './sampleCalls.ko.js';
+
 // Editorial scenarios for the public site. Keep client settings and the agent
 // rulebooks on the server. Every handoff describes the team's next action.
 export const scenarios = {
@@ -93,8 +95,9 @@ export const scenarios = {
   ],
 };
 
-export function examplesFor(industry) {
-  return scenarios[industry.id].map(([label, first, reply, handoff], index) => ({
+export function examplesFor(industry, lang = 'en') {
+  const library = lang === 'ko' ? koreanScenarios : scenarios;
+  return library[industry.id].map(([label, first, reply, handoff], index) => ({
     label,
     lines: index === 0 ? industry.sampleCall : [{who:'caller',text:first},{who:'agent',text:reply}],
     next: index === 0 ? first : handoff,

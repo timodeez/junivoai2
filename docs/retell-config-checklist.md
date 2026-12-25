@@ -50,7 +50,7 @@ Add these to **both** agents, with exactly these names. The webhook reads only t
 | `needs_staff_followup` | boolean | True if a staff member must call back: capture node used, text failed or declined, reschedule or cancel, complaint, after hours, or the agent couldn't answer. |
 | `urgency` | selector: `low`, `normal`, `high` | `high` for an upset caller or a same-day request. Emergencies are told to call 911 and are not routed here. |
 
-The webhook alerts when `needs_staff_followup` is true, and also when analysis is missing or the field is unclear, since a missed callback costs more than an extra alert.
+The webhook requests review when follow-up is required or unclear, analysis is missing, or the call shows a failure, urgent issue or explicit request for staff. A review flag alone never authorizes contact.
 
 ## 3. Staff-alert webhook (plan D, steps 18–19)
 
@@ -60,11 +60,11 @@ It verifies `x-retell-signature` against the raw body. Staff receive a generic c
 
 For added businesses, follow [Client access and staff alerts](client-isolation.md). Each voice agent needs an explicit staff route. Keep the signed call object and agent ID intact. The default route and arguments-only option below apply only to the original installation.
 
-It accepts three request shapes, all signed the same way:
+The endpoint accepts three signed request formats.
 
-- the agent webhook (`{event, call}`; only `call_analyzed` alerts);
-- a Workflow **post-call custom function** (`{name, call, args}`), which runs after Post Call Extraction. Fields come from the call's analysis, with `args` filling any gaps;
-- the same function with **Payload: args only** (the fields at the top level).
+- The [agent webhook](https://docs.retellai.com/features/webhook-overview) supplies `{event, call}`. Use `call_analyzed` for completed calls. The endpoint can also act on signed inbound `call_ended` events showing a failure or staff request and on `transfer_cancelled` events when enabled.
+- A Workflow post-call custom function sends `{name, call, args}` after extraction. The endpoint uses the call analysis first and fills missing fields from `args`.
+- Only the original single-business setup accepts a function with **Payload: args only** enabled.
 
 **Decided (Dec 12, 2026): staff alerts go by email**, delivered through Resend.
 
@@ -73,7 +73,7 @@ It accepts three request shapes, all signed the same way:
 - **URL:** `https://<your-domain>/api/retell-webhook`
 - **Method:** POST
 - **Payload: args only:** off
-- **Gate:** none. The route decides itself, from `needs_staff_followup`.
+- Leave the function gate unset so the endpoint can evaluate all review signals.
 
 Don't also point the agent webhook here, or the route will get every call twice. The dedupe and Resend's idempotency key catch most repeats, but it's wasted work.
 
@@ -84,9 +84,9 @@ Environment variables (Vercel project settings, or `.env` for `npm run dev:serve
 | Variable | Value |
 |---|---|
 | `RETELL_WEBHOOK_API_KEY` | The Retell API key that has the **webhook badge**. The route answers 500 until this is set. |
-| `ALERT_ROUTES` | JSON keyed by agent id. SkinPress: `{"agent_05effaab803486386ca4d04f26":{"business":"SkinPress","email_to":["kim@skinpressmedspa.com"]},"agent_79c5ce804698a97d03bcee049e":{"business":"SkinPress","email_to":["kim@skinpressmedspa.com"]}}`. Each route can also have `slack_webhook_url` and `sms_to`. An optional `"default"` entry catches other agents. Unknown agents are acknowledged and skipped. |
+| `ALERT_ROUTES` | Map each voice agent ID to a verified business and staff address. Example for a fictional office is `{"agent_office_01":{"business":"Example Office","email_to":["desk@example.test"]}}`. With multiple businesses, the default route is reserved for the original business. An unknown agent cannot use another office’s route. |
 | `RESEND_API_KEY` | A Resend API key with send access, for any route with `email_to`. |
-| `ALERT_EMAIL_FROM` | The sender: `SkinPress Alerts <alerts@junivoai.com>`. junivoai.com is set up in Resend (DNS added in Squarespace, Dec 13, 2026). |
+| `ALERT_EMAIL_FROM` | Use a verified sender for the configured Resend account. |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` | Only if any route has `sms_to`. A 10DLC-registered number. |
 | `ALERT_ON_ALL_CALLS` | Optional. `true` alerts on every analyzed call, which is useful in week 1. |
 

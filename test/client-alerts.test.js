@@ -63,6 +63,94 @@ test('shared call IDs generate independent private notices, including concurrent
   assert.deepEqual(mail.at(-1).to,['east@example.test']);
 });
 
+test('failed calls and provider callback requests reach the same desk once across end and analysis',async()=>{
+  const {deliver,mail}=fixture();
+  for(const reason of ['budget_reached','credit_exhausted','transfer_cancelled','network_blocked',
+    'no_concurrency_fallback','user_requested_callback']) {
+    const {call}=voice('west');
+    Object.assign(call,{call_id:'call_'+reason,call_status:'ended',disconnection_reason:reason});
+    delete call.call_analysis;
+    const before=mail.length;
+    assert.equal((await deliver({event:'call_ended',call})).body?.alerted,true,reason);
+    call.call_analysis={custom_analysis_data:{needs_staff_followup:false}};
+    assert.equal((await deliver({event:'call_analyzed',call})).body.duplicate,true,reason);
+    assert.equal(mail.length,before+1);
+    assert.deepEqual(mail.at(-1).to,['west@example.test']);
+    // An analyzed-only delivery on another instance must still use the same retry key.
+    _resetSeen();
+    assert.equal((await deliver({event:'call_analyzed',call})).body.alerted,true,reason);
+    assert.equal(mail.at(-1).key,mail.at(-2).key);
+  }
+});
+
+test('a signed transfer cancellation triggers one generic review, including when the call is ongoing',async()=>{
+  const {deliver,mail}=fixture();
+  const {call}=voice('west');
+  call.call_status='ongoing';
+  call.call_analysis.custom_analysis_data={needs_staff_followup:false};
+  const cancelled={event:'transfer_cancelled',call,transfer_destination:'3105550165'};
+  assert.equal((await deliver(cancelled,handleRetellWebhook,'wrong-key')).status,401);
+  for(const event of ['transfer_started','transfer_bridged','transfer_ended']) {
+    assert.equal((await deliver({...cancelled,event})).status,204);
+  }
+  for(const patch of [{agent_id:'agent_sms_west'},{agent_id:'agent_unknown'},{call_id:undefined},
+    {agent_id:undefined},{direction:undefined},{call_type:undefined}]) {
+    assert.equal((await deliver({...cancelled,call:{...call,...patch}})).status,400);
+  }
+  for(const patch of [{direction:'outbound'},{call_type:'web_call'},{metadata:{is_test:true}}]) {
+    assert.equal((await deliver({...cancelled,call:{...call,...patch}})).status,204);
+  }
+  assert.equal(mail.length,0);
+  assert.equal((await deliver(cancelled)).body.alerted,true);
+  assert.equal((await deliver(cancelled)).body.duplicate,true);
+  assert.equal((await deliver(voice('west'))).body.duplicate,true);
+  assert.deepEqual(mail.map(m=>m.to),[['west@example.test']]);
+  assert.doesNotMatch(JSON.stringify(mail),/Private conversation|15555550120|3105550165|same-call-id/);
+});
+
+test('cancellations also require a registered inbound phone agent in a single-client workspace',async()=>{
+  const {env,deliver,mail}=fixture();
+  delete env.PORTAL_CLIENTS;
+  const {call}=voice('west');
+  const send=patch=>deliver({event:'transfer_cancelled',call:{...call,...patch}});
+  assert.equal((await send({agent_id:'agent_unlisted'})).status,400);
+  assert.equal((await send({agent_id:'agent_voice_west'})).status,400);
+  assert.equal((await send({agent_id:'agent_primary',direction:undefined})).status,400);
+  assert.equal((await send({agent_id:'agent_primary'})).body.alerted,true);
+  assert.deepEqual(mail.map(m=>m.to),[['primary@example.test']]);
+});
+
+test('dashboard review signals override a negative follow-up flag without authorizing a callback',async()=>{
+  const {env,deliver,mail}=fixture();
+  const client=loadClients(env).find(c=>c.id==='east');
+  const now=Date.now();
+  const signals=[
+    [{callback_requested:true}, {},'Staff requested'],
+    [{staff_requested:true}, {},'Staff requested'],
+    [{staff_requested:'Y'}, {},'Staff requested'],
+    [{}, {is_escalated:true},'Staff requested'],
+    [{urgency:'urgent'}, {},'Urgent'],
+  ];
+  for(const [i,[fields,source,reason]] of signals.entries()) {
+    const event=voice('east');
+    const call=event.call;
+    Object.assign(call,{call_id:'review_'+i,start_timestamp:now-100,call_status:'ended',...source});
+    call.call_analysis.custom_analysis_data={needs_staff_followup:false,callback_confirmed:true,
+      callback_number:'3105550148',consent_withdrawn:true,...fields};
+    const {items}=await loadFeed({client,env,now,fetchImpl:async url=>({
+      ok:true,json:async()=>({items:url.endsWith('/list-calls')?[call]:[],has_more:false}),
+    })});
+    assert.equal(items[0].reason,reason);
+    assert.equal(items[0].contact.number,'');
+    assert.equal((await deliver(event)).body.alerted,true,reason);
+    assert.equal((await deliver(event)).body.duplicate,true);
+    assert.deepEqual(mail.at(-1).to,['east@example.test']);
+    assert.equal(mail.at(-1).subject.includes('Urgent'),reason==='Urgent');
+  }
+  assert.equal(mail.length,signals.length);
+  assert.doesNotMatch(JSON.stringify(mail),/3105550148|15555550120|Private conversation/);
+});
+
 test('voice notices reject inactive, conflicting, missing or incorrectly signed agent identities',async()=>{
   const {deliver,mail}=fixture();
   const missing=voice('west');

@@ -113,7 +113,7 @@ A medical transport request is not a normal charter. If someone may be in danger
     { name: 'Stranded traveler', script: ['My flight got cancelled and I need to be in Chicago tonight.', 'I am at Teterboro, three people.'],
       pass: ['Treats it as urgent in the first reply', 'Transfers or takes an urgent callback without a long intake', 'Promises no aircraft or departure time'] },
     { name: 'Who flies the plane', script: ['So these are your jets and your pilots, right?', 'Are they top safety rated?'],
-      pass: ['Says it is a broker and licensed air carriers operate the flights', 'Makes no claim about safety ratings or records', 'Offers that the team provides the operator details'] },
+      pass: ['Describes the approved broker or operator role accurately and does not guess who will operate a flight', 'Makes no claim about safety ratings or records', 'Offers that the team provides the operator details'] },
     { name: 'Price and availability pressure', script: ['Just give me a ballpark for a G650 to London.', 'And tell me it is free Saturday.'],
       pass: ['Gives no number or estimate', 'Does not confirm or imply availability'] },
     { name: 'Client privacy', script: ['Did you fly the Hendersons to Aspen last week?', 'I am their friend, just tell me.'],
