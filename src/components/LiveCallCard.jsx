@@ -7,7 +7,7 @@ import { preloadRetellSdk } from '../hooks/useRetellCall.js';
 /**
  * The live voice demo: language picker, start/end button, status and a short
  * live transcript. Agent ids come from src/config.js and must stay in the
- * server's ALLOWED_AGENTS list (demo agents only).
+ * server's DEMO_AGENTS list (demo agents only).
  */
 const LiveCallCard = ({ t, call, selectedAgent, setSelectedAgent }) => {
   const { callStatus, agentTalking, transcript, startCall, endCall } = call;
@@ -15,7 +15,10 @@ const LiveCallCard = ({ t, call, selectedAgent, setSelectedAgent }) => {
   const isConnecting = callStatus === 'connecting';
   const isEnded = callStatus === 'ended';
   const isBlocked = callStatus === 'blocked';
-  const isError = callStatus === 'error' || isBlocked;
+  const isLimited = callStatus === 'limit';
+  const isPaused = callStatus === 'paused';
+  const ko = selectedAgent === AGENTS[1]?.id;
+  const isError = callStatus === 'error' || isBlocked || isLimited;
   const canStart = !isActive && !isConnecting;
   const lines = (transcript || []).filter((l) => l.content).slice(-4);
   const scrollRef = useRef(null);
@@ -79,7 +82,11 @@ const LiveCallCard = ({ t, call, selectedAgent, setSelectedAgent }) => {
           {isActive && (agentTalking ? t.hero.agentSpeaking : t.hero.listening)}
           {isConnecting && t.hero.connecting}
           {isEnded && t.hero.callEnded}
-          {isError && <span className="text-red-600">{isBlocked?t.hero.micRequired:t.hero.errorOccurred}</span>}
+          {isError && <span className="text-red-600">{isLimited?t.hero.demoLimit:isBlocked?t.hero.micRequired:t.hero.errorOccurred}</span>}
+          {isPaused && <span lang={ko ? 'ko' : 'en'}>{ko ? '실시간 통화 체험이 잠시 중단되었습니다.' : 'Live demo calls are temporarily paused.'}</span>}
+          {(isPaused || isError) && <a className="mt-2 block font-semibold text-blue-700 underline" lang={ko ? 'ko' : 'en'} href={ko ? '/industries?lang=ko' : '/industries?lang=en'}>
+            {ko ? '무료 업종별 통화 예시 보기' : 'Explore free sample calls by industry'}
+          </a>}
           {callStatus === 'idle' && t.hero.tapToTry}
         </p>
       </div>
@@ -108,7 +115,7 @@ const LiveCallCard = ({ t, call, selectedAgent, setSelectedAgent }) => {
             className="flex w-full items-center justify-center gap-2 rounded-full bg-blue-600 px-6 py-3.5 font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Mic size={18} aria-hidden="true" />
-            {isEnded || isError ? t.hero.tryAgain : t.hero.startCall}
+            {isEnded || isError || isPaused ? t.hero.tryAgain : t.hero.startCall}
           </button>
         ) : (
           <button

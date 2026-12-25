@@ -3,7 +3,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 function pathFor(key) {
-  if (typeof key !== 'string' || !/^(?:desk|draft-quota|auth-[a-fA-F0-9]{64})$/.test(key)) {
+  if (typeof key !== 'string' || !/^(?:(?:desk|draft-quota)(?:-[a-z0-9]+)*|demo-quota|auth-[a-fA-F0-9]{64})$/.test(key)) {
     throw new TypeError('Invalid portal record key.');
   }
   return 'junivo-v1/' + key + '.json';

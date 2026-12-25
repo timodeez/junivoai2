@@ -1,37 +1,41 @@
 import Retell from 'retell-sdk';
+import { startDemo } from './_lib/demoCall.js';
 
-const ALLOWED_AGENTS = [
-  'agent_b102f121a6b37b2e6a4b4a1f79',
-  'agent_05f11e21300b9eed83d7b4a89e',
-];
-
-export default async function handler(req, res) {
-  if (req.method !== 'POST') {
-    return res.status(405).json({ error: 'Method not allowed' });
+function demoKey(env) {
+  const dedicated = env.DEMO_RETELL_API_KEY?.trim();
+  const shared = env.SECRET_API_KEY_RETELL?.trim();
+  const optIn = env.DEMO_USE_SHARED_KEY === '1';
+  if (Object.hasOwn(env, 'DEMO_RETELL_API_KEY')) {
+    if (!optIn && (dedicated === shared || dedicated === env.RETELL_WEBHOOK_API_KEY?.trim())) return null;
+    return dedicated;
   }
-
-  const apiKey = process.env.SECRET_API_KEY_RETELL;
-  if (!apiKey) {
-    console.error('SECRET_API_KEY_RETELL is not set');
-    return res.status(500).json({ error: 'Server configuration error' });
-  }
-
-  const { agent_id } = req.body;
-
-  if (!agent_id) {
-    return res.status(400).json({ error: 'agent_id is required' });
-  }
-
-  if (!ALLOWED_AGENTS.includes(agent_id)) {
-    return res.status(403).json({ error: 'Agent not allowed' });
-  }
-
-  try {
-    const retellClient = new Retell({ apiKey });
-    const webCallResponse = await retellClient.call.createWebCall({ agent_id });
-    res.status(200).json({ access_token: webCallResponse.access_token });
-  } catch (err) {
-    console.error('Retell API error:', err.message);
-    res.status(500).json({ error: 'Failed to create web call' });
-  }
+  return optIn ? shared : null;
 }
+
+export function webCallHandler({ env = process.env, store, fetchImpl } = {}) {
+  return async function handler(req, res) {
+    res.setHeader('Cache-Control', 'no-store');
+    if (req.method !== 'POST') {
+      res.setHeader('Allow', 'POST');
+      return res.status(405).json({ error: 'Method not allowed' });
+    }
+    if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || '')) {
+      return res.status(415).json({ error: 'JSON required' });
+    }
+    const apiKey = demoKey(env);
+    if (!apiKey || /\s/.test(apiKey)) return res.status(503).json({ error: 'Demo paused' });
+
+    // Express never trusts incoming proxy headers. On Vercel use only the
+    // platform-defined address, never a caller-supplied forwarded chain.
+    const ip = env.VERCEL ? req.headers['x-vercel-forwarded-for'] : req.socket?.remoteAddress;
+    const result = await startDemo({
+      body: req.body, headers: req.headers, ip, env, store,
+      createCall: options => new Retell({
+        apiKey, maxRetries: 0, timeout: 10000, fetch: fetchImpl, logLevel: 'off',
+      }).call.createWebCall(options),
+    });
+    return res.status(result.status).json(result.body);
+  };
+}
+
+export default webCallHandler();

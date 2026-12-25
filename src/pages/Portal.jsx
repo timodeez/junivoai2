@@ -4,7 +4,7 @@ import { Logo } from '../components/Navbar.jsx';
 
 const Desk = lazy(() => import('./Desk.jsx'));
 
-async function request(action, args = {}, signal) {
+async function request(action, args = {}, signal, workspace) {
   const ctrl = new AbortController();
   const abort = () => ctrl.abort();
   if (signal?.aborted) abort();
@@ -12,7 +12,9 @@ async function request(action, args = {}, signal) {
   const timer = setTimeout(abort,20000);
   let res, result;
   try {
-    res = await fetch('/api/portal', { method:'POST', headers:{'Content-Type':'application/json'},
+    const headers = {'Content-Type':'application/json'};
+    if (workspace) headers['X-JuniVo-Workspace'] = workspace;
+    res = await fetch('/api/portal', { method:'POST', headers,
       credentials:'same-origin', cache:'no-store', body: JSON.stringify({ action, ...args }), signal:ctrl.signal });
     result = await res.json().catch(() => ({}));
   } finally {
@@ -50,7 +52,13 @@ function Login({lang, setLang, enter, notice}) {
     setError(''); setBusy(true);
     try {
       if (step && !resend) {
-        enter(await request('verify', {email:email.trim(), code}));
+        const verified = await request('verify', {email:email.trim(), code});
+        if (typeof BroadcastChannel==='function') {
+          const channel = new BroadcastChannel('junivo-session');
+          channel.postMessage('changed');
+          channel.close();
+        }
+        enter(verified);
       } else {
         await request('request', {email:email.trim()});
         setCode(''); setStep(true); deadline.current = Date.now() + 60000; setDelay(60);
@@ -65,7 +73,7 @@ function Login({lang, setLang, enter, notice}) {
     <section className="relative hidden w-[44%] overflow-hidden lg:flex flex-col justify-between p-14 xl:p-20" style={{background:'radial-gradient(ellipse at 67% 68%,#215acf 0%,#133789 48%,#0a1e50 100%)'}}>
       <a href={ko?"/?lang=ko":"/?lang=en"} aria-label="JuniVo Ai"><Logo dark /></a>
       <div className="relative z-10 mb-20 text-white">
-        <div className="mb-6 text-xs font-semibold tracking-[.19em] uppercase text-blue-200">{t('Clinic workspace','클리닉 업무 공간')}</div>
+        <div className="mb-6 text-xs font-semibold tracking-[.19em] uppercase text-blue-200">{t('Client workspace','고객 업무 공간')}</div>
         <h2 className="max-w-lg text-5xl xl:text-6xl leading-[1.08] tracking-[-.04em] font-semibold">{t('Your front desk,','프런트 데스크를')}<br/>{t('in one place.','한곳에서.')}</h2>
         <p className="mt-6 max-w-sm text-lg leading-7 text-blue-100">{t('Review calls, follow up on messages and track each visit from inquiry to payment.','통화와 문자를 확인하고 첫 문의부터 결제까지 진행 상황을 관리하세요.')}</p>
       </div>
@@ -87,7 +95,7 @@ function Login({lang, setLang, enter, notice}) {
         {!step && notice && <div role="status" className="mt-4 text-sm text-blue-700">{notice}</div>}
         <form className="mt-7" onSubmit={submit}>
           <label className="text-sm font-semibold" htmlFor="credential">{step?t('Sign-in code','인증 코드'):t('Email address','이메일 주소')}</label>
-          <input key={step?'code':'email'} id="credential" ref={input} required disabled={busy} className={'mt-2 w-full rounded-xl border border-slate-300 px-4 py-3.5 outline-none focus:ring-4 focus:ring-blue-100 focus:border-blue-500 '+(step?'text-center text-xl tracking-[.23em] tabular-nums':'text-base')} type={step?'text':'email'} inputMode={step?'numeric':'email'} autoComplete={step?'one-time-code':'email'} maxLength={step?32:254} pattern={step?'[0-9]{8}':undefined} placeholder={step?'00000000':'you@clinic.com'} value={step?code:email} onChange={e=>step?setCode(e.target.value.replace(/\D/g,'').slice(0,8)):setEmail(e.target.value)}/>
+          <input key={step?'code':'email'} id="credential" ref={input} required disabled={busy} className={'mt-2 w-full rounded-xl border border-slate-300 px-4 py-3.5 outline-none focus:ring-4 focus:ring-blue-100 focus:border-blue-500 '+(step?'text-center text-xl tracking-[.23em] tabular-nums':'text-base')} type={step?'text':'email'} inputMode={step?'numeric':'email'} autoComplete={step?'one-time-code':'email'} maxLength={step?32:254} pattern={step?'[0-9]{8}':undefined} placeholder={step?'00000000':'you@business.com'} value={step?code:email} onChange={e=>step?setCode(e.target.value.replace(/\D/g,'').slice(0,8)):setEmail(e.target.value)}/>
           {error && <p className="mt-3 text-sm text-rose-700" role="alert">{error}</p>}
           <button type="submit" disabled={busy} className="mt-5 w-full flex items-center justify-center gap-3 bg-blue-600 rounded-xl px-4 py-3.5 font-semibold text-white hover:bg-blue-700 disabled:opacity-60">
             {step?t('Log in','로그인'):t('Send sign-in code','인증 코드 받기')}{busy?<LoaderCircle size={18} className="animate-spin"/>:<ArrowRight size={18}/>}
@@ -155,6 +163,13 @@ export default function Portal({lang,setLang}) {
     if(channel)channel.onmessage=()=>enter(null);
     return ()=>{channel?.close();window.removeEventListener('focus',end);clearTimeout(timer);};
   },[session,lang]);
+  async function workspaceRequest(action,args,signal){
+    try { return await request(action,args,signal,session.workspace); }
+    catch(error) {
+      if(error.status===409 && error.message==='client_changed') expired();
+      throw error;
+    }
+  }
   async function logout(){
     setPending(true);
     try {
@@ -167,5 +182,5 @@ export default function Portal({lang,setLang}) {
   const loading=<main className="min-h-screen flex items-center justify-center bg-slate-50"><LoaderCircle role="status" aria-label="Loading" className="animate-spin text-blue-600" size={28}/></main>;
   if(pending)return loading;
   if(failed)return <main className="min-h-screen grid place-items-center text-slate-700"><div className="p-8"><h1 className="font-bold mb-4">{ko?'로그인 상태를 확인할 수 없습니다.':'Couldn’t verify your session.'}</h1><button className="text-blue-700" onClick={()=>window.location.reload()}>{ko?'다시 시도':'Try again'}</button> · <a href={ko?"/?lang=ko":"/?lang=en"}>{ko?'홈':'Home'}</a></div></main>;
-  return session?<Suspense fallback={loading}><Desk session={session} logout={logout} lang={lang} request={request} expired={expired}/></Suspense>:<Login lang={lang} setLang={setLang} enter={enter} notice={notice}/>;
+  return session?<Suspense fallback={loading}><Desk key={session.workspace} session={session} logout={logout} lang={lang} request={workspaceRequest} expired={expired}/></Suspense>:<Login lang={lang} setLang={setLang} enter={enter} notice={notice}/>;
 }

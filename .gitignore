@@ -1,4 +1,10 @@
 node_modules
 dist
+templates/out
+templates/businesses/*
+!templates/businesses/_example.json
 .DS_Store
 *.local
+.env
+.env.*
+!.env.example

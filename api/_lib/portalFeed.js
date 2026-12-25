@@ -1,8 +1,10 @@
-// Server-only. No free text, provider identifiers, costs or contact details cross
-// this boundary. POST is Retell's read-only listing method for both v3 routes.
+// Server-only. Only added businesses receive limited review fields. No
+// transcript, caller ID, provider identifiers or costs cross this boundary.
 // https://docs.retellai.com/api-references/list-calls
 // https://docs.retellai.com/api-references/list-chats
 import { createHmac } from 'node:crypto';
+import { loadClients } from './clients.js';
+import { confirmedNumber } from './callback.js';
 import { handoffTurn } from './smsConsent.js';
 
 const WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
@@ -97,7 +99,23 @@ function outcome(row, voice, fallback) {
   };
 }
 
-function classify(row, channel, ids, start, now, secret) {
+// Who to call back, for signed-in staff of a client without a Retell login. Taken from the
+// call record each time and never saved here. A number that isn't ten digits is left out.
+function contact(fields = {}) {
+  const short = (value, max) => {
+    if (typeof value !== 'string') return '';
+    const limited = value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max);
+    // Phone numbers belong in the confirmed field only.
+    return limited.replace(/\D/g, '').length >= 7 ? '' : limited;
+  };
+  const digits = confirmedNumber(fields).replace(/^\+?1(?=\d{10}$)/, '');
+  return {
+    name: short(fields.caller_name, 60), service: short(fields.service, 80), times: short(fields.preferred_times, 80),
+    number: /^\d{10}$/.test(digits) ? digits.replace(/(\d{3})(\d{3})(\d{4})/, '($1) $2-$3') : '',
+  };
+}
+
+function classify(row, channel, ids, start, now, secret, languages, contacts) {
   const voice = channel === 'Call';
   if (!row || typeof row !== 'object') return { incomplete: true };
   if (!ids.includes(row.agent_id) || isTest(row)) return null;
@@ -122,8 +140,9 @@ function classify(row, channel, ids, start, now, secret) {
   const id = 'r_' + createHmac('sha256', secret)
     .update('portal-feed/v1/' + channel + '/' + row.agent_id + '/' + raw).digest('hex').slice(0, 24);
   // Match the dashboard's Unknown option and manually logged inquiries.
-  const fallback = voice ? (row.agent_id === ids[0] ? 'EN' : 'KO') : '-';
+  const fallback = voice ? (languages[row.agent_id] ?? '-') : '-';
   const item = { id, at, channel, ...outcome(row, voice, fallback) };
+  if (contacts && voice && item.review) item.contact = contact(row.call_analysis?.custom_analysis_data ?? {});
   if (!voice && item.review && Array.isArray(row.message_with_tool_calls)) {
     const event = row.message_with_tool_calls.findLast(m =>
       m?.role === 'tool_call_invocation' && m.name === 'request_staff_followup');
@@ -135,7 +154,7 @@ function classify(row, channel, ids, start, now, secret) {
 
 const inList = value => ({ type: 'enum', op: 'in', value: [value] });
 
-async function readChannel({ channel, ids, now, token, secret, fetchImpl }) {
+async function readChannel({ channel, ids, languages = {}, contacts = false, expected, now, token, secret, fetchImpl }) {
   const items = new Map();
   let ok = false;
   let partial = false;
@@ -145,7 +164,7 @@ async function readChannel({ channel, ids, now, token, secret, fetchImpl }) {
       || !ids.length || ids.some(id => !VALID_ID.test(id)) || new Set(ids).size !== ids.length) return result();
 
   const voice = channel === 'Call';
-  if (voice && ids.length > 2) return result();
+  if (voice && ids.length > (expected ?? 10)) return result();
   const start = now - WINDOW_MS;
   const endpoint = voice ? 'https://api.retellai.com/v3/list-calls' : 'https://api.retellai.com/v3/list-chats';
   const filter_criteria = {
@@ -169,9 +188,9 @@ async function readChannel({ channel, ids, now, token, secret, fetchImpl }) {
       const data = await response.json();
       if (!Array.isArray(data?.items) || typeof data.has_more !== 'boolean') throw new Error();
       ok = true;
-      if (voice && ids.length !== 2) partial = true;
+      if (voice && expected && ids.length !== expected) partial = true;
       for (const row of data.items) {
-        const item = classify(row, channel, ids, start, now, secret);
+        const item = classify(row, channel, ids, start, now, secret, languages, contacts);
         if (item?.incomplete) partial = true;
         else if (item && !items.has(item.id)) items.set(item.id, item);
       }
@@ -188,19 +207,19 @@ async function readChannel({ channel, ids, now, token, secret, fetchImpl }) {
   return result();
 }
 
-export async function loadFeed({ env = process.env, fetchImpl = fetch, now = Date.now() } = {}) {
+/** Only the given client's own agents are ever asked for, and rows from any other agent are dropped. */
+export async function loadFeed({ env = process.env, client = loadClients(env)[0], fetchImpl = fetch, now = Date.now() } = {}) {
   const shared = {
     now, fetchImpl, secret: env.PORTAL_SECRET,
     token: typeof env.SECRET_API_KEY_RETELL === 'string' ? env.SECRET_API_KEY_RETELL.trim() : '',
   };
-  const voice = String(env.PORTAL_VOICE_IDS ?? '').split(',').map(s => s.trim());
-  const sms = String(env.PORTAL_SMS_ID ?? '').trim();
   const [calls, chats] = await Promise.all([
-    readChannel({ ...shared, channel: 'Call', ids: voice }),
-    readChannel({ ...shared, channel: 'SMS', ids: [sms] }),
+    readChannel({ ...shared, channel: 'Call', ids: client.voice.map(v => v.id), expected: client.voiceCount, contacts: client.contacts === true,
+      languages: Object.fromEntries(client.voice.map(v => [v.id, v.language])) }),
+    client.sms == null ? { items: [] } : readChannel({ ...shared, channel: 'SMS', ids: [client.sms] }),
   ]);
   return {
     items: [...calls.items, ...chats.items].sort((a, b) => b.at - a.at || a.id.localeCompare(b.id)),
-    sources: { Call: calls.status, SMS: chats.status },
+    sources: { Call: calls.status, ...(chats.status ? { SMS: chats.status } : {}) },
   };
 }

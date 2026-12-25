@@ -11,7 +11,9 @@
     "preview": "vite preview",
     "start": "npm run build && node server.js",
     "test": "node --test \"test/*.test.js\"",
-    "retell:check": "node scripts/retell-graph-check.mjs"
+    "retell:check": "node scripts/retell-graph-check.mjs",
+    "templates:check": "node templates/check-all.mjs",
+    "client:new": "node templates/build.mjs"
   },
   "dependencies": {
     "@vercel/blob": "2.9.0",

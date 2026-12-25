@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { translations } from './i18n/index.js';
-import { PAGE_ROUTES, getPageFromPath } from './routes.js';
+import { pathFor, getPageFromPath } from './routes.js';
 import Navbar from './components/Navbar.jsx';
 import Footer from './components/Footer.jsx';
 import HomePage from './pages/HomePage.jsx';
@@ -8,7 +8,7 @@ import HomePage from './pages/HomePage.jsx';
 // Everything except the home page loads on demand, keeping first load small.
 const PlatformPage = lazy(() => import('./pages/PlatformPage.jsx'));
 const ProductPage = lazy(() => import('./pages/ProductPage.jsx'));
-const SolutionsPage = lazy(() => import('./pages/SolutionsPage.jsx'));
+const IndustriesPage = lazy(() => import('./pages/IndustriesPage.jsx'));
 const PricingPage = lazy(() => import('./pages/PricingPage.jsx'));
 const LegalPage = lazy(() => import('./pages/LegalPage.jsx'));
 const Portal = lazy(() => import('./pages/Portal.jsx'));
@@ -45,12 +45,13 @@ const App = () => {
       pricing:t.nav.pricing, privacy:t.legal.privacy.title, terms:t.legal.terms.title,
     };
     // The portal sets its own title after session verification.
+    if (currentPage.startsWith('industries') || currentPage === 'solutions') return;
     if (titles[currentPage]) document.title = titles[currentPage]+' | JuniVo Ai';
   }, [lang,t,currentPage]);
 
   const setPage = useCallback((page) => {
     setCurrentPage(page);
-    const path = PAGE_ROUTES[page] || '/';
+    const path = pathFor(page);
     window.history.pushState({ page }, '', path + (lang === 'ko' ? '?lang=ko' : '?lang=en'));
     window.scrollTo(0, 0);
   }, [lang]);
@@ -72,12 +73,12 @@ const App = () => {
   }
 
   const renderPage = () => {
+    if (currentPage.startsWith('industries') || currentPage === 'solutions') return <IndustriesPage t={t} lang={lang} setPage={setPage} slug={currentPage.split('/')[1]} />;
     switch (currentPage) {
       case 'product': return <ProductPage t={t} />;
       case 'receptionist': return <PlatformPage t={t} variant="receptionist" />;
       case 'sales-agent': return <PlatformPage t={t} variant="sales" />;
       case 'chatbot': return <PlatformPage t={t} variant="chatbot" />;
-      case 'solutions': return <SolutionsPage t={t} />;
       case 'pricing': return <PricingPage t={t} />;
       case 'privacy': return <LegalPage t={t} doc="privacy" />;
       case 'terms': return <LegalPage t={t} doc="terms" />;
@@ -90,7 +91,7 @@ const App = () => {
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-md focus:bg-white focus:px-3 focus:py-2 focus:shadow">
         {lang === 'ko' ? '본문 바로가기' : 'Skip to content'}
       </a>
-      <Navbar lang={lang} setLang={setLang} t={t} currentPage={currentPage} setCurrentPage={setPage} />
+      <Navbar lang={lang} setLang={setLang} t={t} currentPage={currentPage.startsWith('industries')?'solutions':currentPage} setCurrentPage={setPage} />
       <main id="main" className="bg-white">
         <Suspense fallback={<div className="min-h-[60vh] grid place-items-center" role="status">{lang === "ko" ? "불러오는 중…" : "Loading…"}</div>}>{renderPage()}</Suspense>
       </main>

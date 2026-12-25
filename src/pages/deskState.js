@@ -17,6 +17,20 @@ export function deskState(input = {}) {
   };
 }
 
+// Each client sees the sections, channels and languages it actually uses.
+export function deskSetup(config = {}) {
+  const hidden = [
+    ...(config.offers?.length ? [] : ['ads', 'offers']),
+    ...(config.social && config.offers?.length ? [] : ['messages']),
+  ];
+  return {
+    sections: sections.filter(name => !hidden.includes(name)),
+    channels: config.channels ?? channels,
+    languages: [...(config.languages ?? ['EN','KO']), '-'],
+    zone: config.timeZone ?? 'America/Los_Angeles',
+  };
+}
+
 export const needs = row => row.review && !row.resolved;
 export function filterDesk(rows, {channel, language, review, stage}) {
   const subset = rows.filter(r => (!channel || r.channel === channel)

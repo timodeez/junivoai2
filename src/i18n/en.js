@@ -132,6 +132,7 @@ const en = {
       micRequired: "Allow microphone access in your browser settings, then try again. If this browser has no microphone support, open the demo in Safari or Chrome.",
       cancel: "Cancel connection",
       errorOccurred: "Couldn’t connect. Check microphone access and your connection, then try again.",
+      demoLimit: "The demo is busy or has reached today's limit. Try again in a few minutes, or book a call and we'll show you live.",
     },
     product: {
       analytics: {
@@ -149,110 +150,11 @@ const en = {
             { title: "Post-Call AI Analysis", desc: "Automated summaries, outcome tagging, and conversion tracking on every call. Surface patterns across hundreds of conversations in seconds." }
         ]
     },
-    solutions: {
-      insight: "Industry insight", sample: "Sample conversation", call: "How JuniVo answers a call",
-        title: "Built for Your Industry",
-        subtitle: "JuniVo isn't a one-size-fits-all tool. Each AI agent is pre-trained on the specific workflows, compliance requirements, and customer journeys of your industry.",
-        tabs: ["Medical & Med Spa", "Legal", "Home Services", "Real Estate"],
-        cta: "See how JuniVo works for your business",
-        content: {
-            Medical: {
-                title: "The AI Patient Coordinator",
-                desc: "Purpose-built for clinics, med spas, dental offices, and specialty practices. Handles the entire patient journey from first inquiry to booked appointment.",
-                color: "blue",
-                stat: "62%",
-                statLabel: "of patients who reach voicemail hang up and call a competitor",
-                source: "Medical Practice Phone Statistics, AgentZap 2024",
-                painPoint: "Your front desk closes at 5 PM. Your patients don't. When callers hit voicemail, 62% won't leave a message — they'll book with whoever answers next.",
-                points: [
-                    "Answers every call with your recording notice",
-                    "Texts your online booking link (Boulevard and similar)",
-                    "Answers questions from your website and approved FAQ",
-                    "Callback requests with instant alerts to your front desk",
-                    "No medical advice; emergencies are told to call 911",
-                    "English and Korean (press 2)",
-                    "Optional transfer to your desk during open hours",
-                    "Recordings, transcripts and call summaries"
-                ],
-                conversation: {
-                    ai1: "Thanks for calling Glow Aesthetics. This call is recorded. For Korean, press 2. How can I help?",
-                    user: "I'm interested in Botox but not sure about pricing or downtime.",
-                    ai2: "Pricing depends on the number of units your provider recommends, and they'll go over downtime with you at your visit. Can I text our booking link to the number you're calling from?"
-                }
-            },
-            Legal: {
-                title: "The Virtual Intake Specialist",
-                desc: "Built for law firms, solo attorneys, and legal practices. Captures every potential client, qualifies cases, and keeps your calendar full — without adding headcount.",
-                color: "purple",
-                stat: "42%",
-                statLabel: "of potential clients call outside business hours",
-                source: "After-Hours Legal Lead Capture Statistics, Talk24 2026",
-                painPoint: "A prospective client calls at 7 PM about a car accident. They get voicemail. By morning, they've already retained another attorney. That case is gone.",
-                points: [
-                    "24/7 confidential client intake on every call",
-                    "Case type qualification & conflict of interest screening",
-                    "Retainer agreement & engagement letter dispatch",
-                    "Court date, deposition & consultation reminders",
-                    "Captures case details, contact info & urgency level",
-                    "Routes high-priority cases to attorneys immediately",
-                    "Follows up on web inquiries & consultation no-shows",
-                    "Multilingual intake for diverse client demographics"
-                ],
-                conversation: {
-                    ai1: "Thank you for calling Mitchell & Associates. I can help you get started. Can you briefly tell me what type of legal matter you need assistance with?",
-                    user: "I was in a car accident last week and the other driver's insurance is lowballing me.",
-                    ai2: "I'm sorry to hear about your accident. That sounds like a personal injury case, and our firm handles those. Let me get some quick details and schedule a free consultation with one of our attorneys. What day works best for you this week?"
-                }
-            },
-            HomeServices: {
-                title: "The AI Dispatcher",
-                desc: "Designed for HVAC, plumbing, electrical, cleaning, and general contracting businesses. Never lose a job to a missed call or slow quote again.",
-                color: "amber",
-                stat: "78%",
-                statLabel: "of customers hire the first company to respond",
-                source: "Lead Response Time Statistics, Rapport Agent 2024",
-                painPoint: "A homeowner's AC breaks at 2 PM on a Saturday. They call three companies. The one that answers first gets the $8,000 replacement job. The average HVAC company takes 4+ hours to respond — by then, the job is gone.",
-                points: [
-                    "Instant quote generation & service qualification",
-                    "Intelligent technician dispatching & scheduling",
-                    "Emergency call handling with priority routing",
-                    "Captures job details, photos & site information",
-                    "Automated follow-up for estimates & pending jobs",
-                    "Post-service review & feedback collection",
-                    "Seasonal campaign support (AC tune-ups, winterization)",
-                    "Handles warranty questions & repeat service booking"
-                ],
-                conversation: {
-                    ai1: "Thanks for calling Comfort Pro HVAC! Are you calling about a repair, maintenance, or a new installation?",
-                    user: "My AC just stopped working and it's 95 degrees. I need someone out here today if possible.",
-                    ai2: "I completely understand the urgency. Let me get you on our emergency schedule. I have a technician available between 2-4 PM today. Can I get your address and the make/model of your unit so our tech arrives prepared?"
-                }
-            },
-            RealEstate: {
-                title: "The AI Inside Sales Agent",
-                desc: "Built for brokerages, teams, and solo agents. Responds to every lead instantly, qualifies buyers and sellers, and keeps your pipeline full 24/7.",
-                color: "emerald",
-                stat: "78%",
-                statLabel: "of leads go to the agent who responds first",
-                source: "NAR Home Buyers & Sellers Generational Trends Report, 2025",
-                painPoint: "A buyer submits an inquiry on Zillow at 10 PM. If you respond in 5 minutes, you have a 78% chance of converting. Respond in 30 minutes, and that drops to 10%.",
-                points: [
-                    "Instant lead response on every web inquiry",
-                    "Buyer & seller prequalification (budget, timeline, motivation)",
-                    "Automated showing scheduling & confirmation",
-                    "Open house follow-up sequences & drip campaigns",
-                    "Mortgage partner warm handoff & pre-approval routing",
-                    "Neighborhood & property FAQ handling",
-                    "Re-engages cold leads with personalized outreach",
-                    "CRM sync (Follow Up Boss, KvCORE, Salesforce)"
-                ],
-                conversation: {
-                    ai1: "Hi! Thanks for your interest in the listing on 425 Oak Street. I'm the AI assistant for the Sarah Chen Team. Are you currently working with an agent, or can I help you learn more?",
-                    user: "I'm not working with anyone yet. What's the HOA fee and is the seller flexible on price?",
-                    ai2: "Great questions! The HOA is $285/month and covers water, trash, and pool access. The seller is motivated — they've had two price reductions. I can get you scheduled for a private showing this weekend. Are you pre-approved for a mortgage, or would you like a referral to our lending partner?"
-                }
-            }
-        }
+    industries: {
+      title: "Industries", subtitle: "A receptionist that already knows how calls work in your business, day and night.",
+      browse: "Browse every industry", all: "All industries", sample: "Sample call with a made-up business", cta: "Book a call",
+      englishOnly: "",
+      groups: { health: "Health and care", legal: "Legal", home: "Home and property", luxury: "Luxury, travel and events" },
     },
     pricing: {
         title: "Simple, ROI-Positive Pricing",

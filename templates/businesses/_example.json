@@ -1,0 +1,121 @@
+{
+  "id": "example-dental",
+  "industry": "dental",
+  "name": "Harbor Lane Dental",
+  "city": "San Diego, California",
+  "timezone": "America/Los_Angeles",
+  "hours": {
+    "mon": "8 AM to 5 PM",
+    "tue": "8 AM to 5 PM",
+    "wed": "10 AM to 7 PM",
+    "thu": "8 AM to 5 PM",
+    "fri": "8 AM to 2 PM",
+    "sat": "closed",
+    "sun": "closed"
+  },
+  "addressWritten": "1200 Harbor Lane, Suite 4, San Diego, California 92101",
+  "addressSpoken": "one two zero zero Harbor Lane, Suite four, San Diego, California, nine two one zero one",
+  "phone": "619-555-0142",
+  "website": "harborlanedental.example",
+  "websiteSpoken": "harbor lane dental dot example",
+  "services": [
+    {
+      "name": "New patient exam and X-rays",
+      "say": "about an hour",
+      "price": "$189 without insurance"
+    },
+    {
+      "name": "Cleaning",
+      "say": "routine and deep cleanings"
+    },
+    {
+      "name": "Fillings and crowns",
+      "say": "quoted after an exam"
+    },
+    {
+      "name": "Root canals",
+      "say": "quoted after an exam"
+    },
+    {
+      "name": "Extractions",
+      "say": "some cases are referred to an oral surgeon"
+    },
+    {
+      "name": "Dental implants",
+      "say": "starts with a free consult"
+    },
+    {
+      "name": "Clear aligners",
+      "say": "starts with a free consult"
+    },
+    {
+      "name": "Veneers and bonding",
+      "say": "starts with a free consult"
+    },
+    {
+      "name": "Teeth whitening",
+      "say": "in the office or take home"
+    },
+    {
+      "name": "Children's visits",
+      "say": "ages three and up"
+    }
+  ],
+  "policies": [
+    "Please give two business days notice to move or cancel.",
+    "If you are more than fifteen minutes late, we may need to reschedule.",
+    "A parent or guardian comes with patients under eighteen.",
+    "Implant, aligner and cosmetic consults are free. Treatment is priced after the dentist sees you.",
+    "Outside monthly financing is available if approved by the lender."
+  ],
+  "faqs": [
+    {
+      "q": "Do you take my insurance?",
+      "a": "We are in network with Delta Dental PPO, Cigna PPO and MetLife PPO. The team checks your benefits. We do not take HMO plans."
+    },
+    {
+      "q": "Are you taking new patients?",
+      "a": "Yes, adults and children three and up."
+    },
+    {
+      "q": "What if I am nervous?",
+      "a": "Tell us. We offer nitrous oxide, breaks and headphones."
+    },
+    {
+      "q": "Where do I park?",
+      "a": "There is a free lot, and the suite is on the ground floor."
+    },
+    {
+      "q": "What if I have an emergency after hours?",
+      "a": "An on-call dentist can be reached through this line."
+    }
+  ],
+  "booking": {
+    "mode": "callback"
+  },
+  "transfer": {
+    "number": "619-555-0143",
+    "label": "on-call dentist",
+    "hours": "any time"
+  },
+  "alertEmail": "frontdesk@harborlanedental.example",
+  "logins": [
+    "owner@example-dental.example"
+  ],
+  "emergencyWordingApprovedBy": "",
+  "answers": {
+    "emergency_slots": "",
+    "after_hours_line": "",
+    "insurance_plans": "",
+    "new_patients": "",
+    "services_offered": "",
+    "listed_prices": "",
+    "consults": "",
+    "payment_options": "",
+    "cancel_late_policy": "",
+    "rx_records": "",
+    "anxious_patients": "",
+    "access_parking": "",
+    "privacy_agreement": ""
+  }
+}

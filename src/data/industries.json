@@ -1,0 +1,795 @@
+[
+ {
+  "id": "med-spa",
+  "group": "health",
+  "name": "Med spa",
+  "headline": "Every med spa call answered, even mid-treatment",
+  "body": "An AI receptionist that answers price and booking questions, sends new clients to a provider consultation, and flags post-treatment worries for your clinical team, day or night.",
+  "bullets": [
+   "Takes consultation requests after hours",
+   "Quotes only the prices you approve",
+   "Flags post-treatment concerns as urgent",
+   "Never gives medical advice"
+  ],
+  "sampleCall": [
+   {
+    "who": "caller",
+    "text": "Hi, do you do lip filler? I have never had it."
+   },
+   {
+    "who": "agent",
+    "text": "We do. First visits start with a consultation so a provider can examine you. Would you like to request one?"
+   },
+   {
+    "who": "caller",
+    "text": "Yes. Is Thursday evening possible?"
+   },
+   {
+    "who": "agent",
+    "text": "I will note Thursday evening as your preference. The team confirms the time. What is your name?"
+   },
+   {
+    "who": "caller",
+    "text": "Priya. How much is it?"
+   },
+   {
+    "who": "agent",
+    "text": "Filler starts at seven hundred dollars per syringe. The provider will talk through what fits your goals."
+   }
+  ]
+ },
+ {
+  "id": "cosmetic-surgery",
+  "group": "health",
+  "name": "Plastic and cosmetic surgery practice",
+  "headline": "Consultation calls answered, post-op calls flagged",
+  "body": "An AI receptionist that takes private consultation requests around the clock, handles cost and travel questions carefully, and gets patients with post-surgery worries to your clinical team.",
+  "bullets": [
+   "Captures consultation requests after hours",
+   "Never tells a caller whether they qualify",
+   "Sends post-op worries to your on-call line",
+   "Gives only the fees you approve"
+  ],
+  "sampleCall": [
+   {
+    "who": "caller",
+    "text": "I have been thinking about a tummy tuck. Am I a candidate?"
+   },
+   {
+    "who": "agent",
+    "text": "The surgeon decides that after meeting you. I can request a consultation. Are you local?"
+   },
+   {
+    "who": "caller",
+    "text": "I am about two hours away."
+   },
+   {
+    "who": "agent",
+    "text": "Thanks. What days work best for a visit?"
+   },
+   {
+    "who": "caller",
+    "text": "Thursdays. Is there a fee?"
+   },
+   {
+    "who": "agent",
+    "text": "The consultation is one hundred fifty dollars, credited if you book surgery. What is your name?"
+   }
+  ]
+ },
+ {
+  "id": "dental",
+  "group": "health",
+  "name": "Dental office",
+  "headline": "Every dental call answered, even while you are chairside",
+  "body": "A friendly AI receptionist takes new patient, implant and aligner calls, flags urgent ones for your team, and leaves clear notes. It never diagnoses or guesses at coverage.",
+  "bullets": [
+   "Picks up after hours, at lunch and when lines are busy",
+   "Flags knocked-out teeth, swelling and severe pain",
+   "Captures implant, aligner and veneer interest",
+   "Leaves coverage and prescriptions to your staff"
+  ],
+  "sampleCall": [
+   {
+    "who": "caller",
+    "text": "I chipped my front tooth and I have a wedding Saturday."
+   },
+   {
+    "who": "agent",
+    "text": "Oh, that's rough timing. Is there any pain or swelling?"
+   },
+   {
+    "who": "caller",
+    "text": "No, it just looks bad."
+   },
+   {
+    "who": "agent",
+    "text": "Got it. Have you been to our office before?"
+   },
+   {
+    "who": "caller",
+    "text": "No, I'd be new."
+   },
+   {
+    "who": "agent",
+    "text": "Welcome. I'll flag this for the team. What's your name?"
+   },
+   {
+    "who": "caller",
+    "text": "Jordan."
+   },
+   {
+    "who": "agent",
+    "text": "Thanks, Jordan. What is the best number to reach you?"
+   }
+  ]
+ },
+ {
+  "id": "veterinary",
+  "group": "health",
+  "name": "Veterinary hospital",
+  "headline": "A calm voice when a pet owner is scared",
+  "body": "An AI receptionist answers visit, refill and price calls, sends possible pet emergencies to care right away, and leaves your team clear notes. It never diagnoses or doses.",
+  "bullets": [
+   "Picks up when your team has their hands full",
+   "Tells emergency callers to go now instead of waiting",
+   "Takes refill and visit requests for your staff",
+   "Leaves medical judgment to your veterinarians"
+  ],
+  "sampleCall": [
+   {
+    "who": "caller",
+    "text": "My dog keeps trying to throw up and his stomach looks swollen."
+   },
+   {
+    "who": "agent",
+    "text": "That can't wait. He needs an emergency vet right now."
+   },
+   {
+    "who": "caller",
+    "text": "Should I wait for someone to call back?"
+   },
+   {
+    "who": "agent",
+    "text": "Please go to the nearest emergency animal hospital now rather than waiting for a call."
+   }
+  ]
+ },
+ {
+  "id": "senior-care",
+  "group": "health",
+  "name": "Senior care provider",
+  "headline": "Families reach a patient voice, day or night",
+  "body": "An AI receptionist listens to worried sons and daughters, notes who needs help, where and how soon, and flags complaints and safety concerns for your team.",
+  "bullets": [
+   "Answers evenings and weekends when families can call",
+   "Sends caregiver complaints to staff as urgent",
+   "Points emergencies to 911",
+   "Never promises that insurance will pay"
+  ],
+  "sampleCall": [
+   {
+    "who": "caller",
+    "text": "I think my mom needs help at home, but I don't know where to start."
+   },
+   {
+    "who": "agent",
+    "text": "That's a lot to sort out. What's been hardest for her lately?"
+   },
+   {
+    "who": "caller",
+    "text": "Bathing, and she skips meals."
+   },
+   {
+    "who": "agent",
+    "text": "Okay. What town does she live in?"
+   },
+   {
+    "who": "caller",
+    "text": "Columbus."
+   },
+   {
+    "who": "agent",
+    "text": "We serve there. How soon are you hoping for help?"
+   }
+  ]
+ },
+ {
+  "id": "funeral-home",
+  "group": "health",
+  "name": "Funeral home",
+  "headline": "Every family reaches a gentle voice, at any hour",
+  "body": "An AI receptionist answers first calls softly, gets them to your director, and gives listed prices when families ask. It never sells or promises what staff must decide.",
+  "bullets": [
+   "Flags death calls for your director on call",
+   "Answers price questions from your price list",
+   "Directs unexpected deaths to 911 first",
+   "Takes pre-planning requests without pressure"
+  ],
+  "sampleCall": [
+   {
+    "who": "caller",
+    "text": "My dad just passed away."
+   },
+   {
+    "who": "agent",
+    "text": "I'm so sorry. Was hospice caring for him?"
+   },
+   {
+    "who": "caller",
+    "text": "Yes, the nurse is on her way."
+   },
+   {
+    "who": "agent",
+    "text": "Okay. We're here to help. What's your name?"
+   },
+   {
+    "who": "caller",
+    "text": "Maria."
+   },
+   {
+    "who": "agent",
+    "text": "Thank you, Maria. What number can the director reach you on?"
+   }
+  ]
+ },
+ {
+  "id": "personal-injury-law",
+  "group": "legal",
+  "name": "Personal injury law firm",
+  "headline": "Answer injury calls day and night, before they call elsewhere",
+  "body": "An AI receptionist picks up, checks for emergencies, takes the key facts in a short call and flags new injuries for your team. It gives no legal advice and never says the firm has taken a case.",
+  "bullets": [
+   "Sends urgent new injury calls to your team fast",
+   "Keeps case details short on the recorded line",
+   "Notes the other party for your conflict check",
+   "Leaves case value and deadlines to your lawyers"
+  ],
+  "sampleCall": [
+   {
+    "who": "caller",
+    "text": "Someone ran a light and hit me yesterday."
+   },
+   {
+    "who": "agent",
+    "text": "I'm so sorry. Are you getting medical care?"
+   },
+   {
+    "who": "caller",
+    "text": "I went to urgent care. My back is sore."
+   },
+   {
+    "who": "agent",
+    "text": "Good that you were seen. Do you already have a lawyer for this?"
+   },
+   {
+    "who": "caller",
+    "text": "No. Can you tell me if I have a case?"
+   },
+   {
+    "who": "agent",
+    "text": "A lawyer has to answer that. I'll flag this so they can call. What's your name?"
+   },
+   {
+    "who": "caller",
+    "text": "Morgan."
+   },
+   {
+    "who": "agent",
+    "text": "Thank you, Morgan. What number should they call?"
+   }
+  ]
+ },
+ {
+  "id": "criminal-defense",
+  "group": "legal",
+  "name": "Criminal defense law firm",
+  "headline": "Arrest calls answered at any hour, with care and discretion",
+  "body": "An AI receptionist takes calls from worried families, warns them early not to share what happened on a recorded line, and flags custody and court dates for your lawyers. It gives no legal advice.",
+  "bullets": [
+   "Flags arrests, police contact and court dates coming right up",
+   "Takes who, where and when, not the story",
+   "Never says who is a client or predicts an outcome",
+   "Leaves bail, pleas and rights to your lawyers"
+  ],
+  "sampleCall": [
+   {
+    "who": "caller",
+    "text": "My brother was just arrested."
+   },
+   {
+    "who": "agent",
+    "text": "I'm so sorry. This line is recorded, so please don't tell me what happened. What's his full name?"
+   },
+   {
+    "who": "caller",
+    "text": "Devin Park."
+   },
+   {
+    "who": "agent",
+    "text": "Do you know where he is being held?"
+   },
+   {
+    "who": "caller",
+    "text": "The county jail, I think."
+   },
+   {
+    "who": "agent",
+    "text": "Has anyone given a court date?"
+   },
+   {
+    "who": "caller",
+    "text": "Tomorrow morning."
+   },
+   {
+    "who": "agent",
+    "text": "That's very soon, so I'm marking it urgent. What's your name?"
+   }
+  ]
+ },
+ {
+  "id": "hvac-plumbing",
+  "group": "home",
+  "name": "Heating, cooling, plumbing and electrical",
+  "headline": "Answer the no-heat and burst pipe calls, day or night",
+  "body": "An AI receptionist takes the address and problem, flags leaks, no heat and safety risks, and captures replacement estimate leads. It never coaches repairs or promises arrival.",
+  "bullets": [
+   "Picks up after hours and when the office is swamped",
+   "Sends gas and carbon monoxide callers straight to safety",
+   "Captures system and water heater replacement leads",
+   "Leaves repair prices and arrival times to your team"
+  ],
+  "sampleCall": [
+   {
+    "who": "caller",
+    "text": "Our AC is blowing warm air."
+   },
+   {
+    "who": "agent",
+    "text": "Oh, that's no fun. Is anyone there elderly, very young or unwell?"
+   },
+   {
+    "who": "caller",
+    "text": "No, just us adults."
+   },
+   {
+    "who": "agent",
+    "text": "Okay. What is the address for the visit?"
+   },
+   {
+    "who": "caller",
+    "text": "15 Birch Lane."
+   },
+   {
+    "who": "agent",
+    "text": "Got it. Do you own the home or rent it?"
+   },
+   {
+    "who": "caller",
+    "text": "We own it."
+   },
+   {
+    "who": "agent",
+    "text": "Thanks. What name and number should the team call?"
+   }
+  ]
+ },
+ {
+  "id": "water-restoration",
+  "group": "home",
+  "name": "Water, fire and mold restoration",
+  "headline": "Answer water and fire loss calls when minutes matter",
+  "body": "An AI receptionist calmly takes the address and what happened, checks for hazards, and flags active losses to your on-call team. It never promises coverage or arrival times.",
+  "bullets": [
+   "Picks up nights, weekends and storm surges",
+   "Checks electrical, ceiling and fire hazards first",
+   "Leaves clear notes on the loss and the property",
+   "Stays away from coverage and deductible talk"
+  ],
+  "sampleCall": [
+   {
+    "who": "caller",
+    "text": "Our water heater flooded the hallway."
+   },
+   {
+    "who": "agent",
+    "text": "I'm so sorry. Is water still coming out?"
+   },
+   {
+    "who": "caller",
+    "text": "No, we shut it off."
+   },
+   {
+    "who": "agent",
+    "text": "Good. Is it near anything electrical, or in any ceiling below?"
+   },
+   {
+    "who": "caller",
+    "text": "No, it's just the floor."
+   },
+   {
+    "who": "agent",
+    "text": "Okay. What's the address?"
+   },
+   {
+    "who": "caller",
+    "text": "18 Poplar Drive."
+   },
+   {
+    "who": "agent",
+    "text": "Thank you. Do you own the home or rent it?"
+   }
+  ]
+ },
+ {
+  "id": "roofing",
+  "group": "home",
+  "name": "Roofing and storm damage",
+  "headline": "Catch every storm call, even when your crews are on roofs",
+  "body": "An AI receptionist takes leak, hail and replacement calls, flags open roofs, and leaves clean notes. It never talks coverage, deductibles or prices you have not approved.",
+  "bullets": [
+   "Picks up during storm rushes and after hours",
+   "Flags active leaks and safety risks right away",
+   "Captures replacement and inspection leads",
+   "Keeps deductible and claim talk within bounds"
+  ],
+  "sampleCall": [
+   {
+    "who": "caller",
+    "text": "Some shingles came off in the wind."
+   },
+   {
+    "who": "agent",
+    "text": "Sorry about that. Is any water getting inside?"
+   },
+   {
+    "who": "caller",
+    "text": "Not yet."
+   },
+   {
+    "who": "agent",
+    "text": "Good. What's the address?"
+   },
+   {
+    "who": "caller",
+    "text": "31 Juniper Street."
+   },
+   {
+    "who": "agent",
+    "text": "Do you own the home or rent it?"
+   },
+   {
+    "who": "caller",
+    "text": "I own it."
+   },
+   {
+    "who": "agent",
+    "text": "Great. What name and number should the team call?"
+   }
+  ]
+ },
+ {
+  "id": "property-management",
+  "group": "home",
+  "name": "Property management",
+  "headline": "Leasing and maintenance calls answered around the clock",
+  "body": "An AI receptionist sorts urgent repairs from routine ones, takes leasing inquiries, and sends your team clear notes. Life threatening reports are sent straight to 911.",
+  "bullets": [
+   "Flags flooding, no heat, no toilet and broken locks",
+   "Collects unit, problem and permission to enter",
+   "Takes move-in date, size and budget from renters",
+   "Keeps resident information private"
+  ],
+  "sampleCall": [
+   {
+    "who": "caller",
+    "text": "Water is coming through my ceiling."
+   },
+   {
+    "who": "agent",
+    "text": "That needs attention right away. What's the unit address?"
+   },
+   {
+    "who": "caller",
+    "text": "40 Alder Gate Court, unit two."
+   },
+   {
+    "who": "agent",
+    "text": "Is it still coming through now?"
+   },
+   {
+    "who": "caller",
+    "text": "Yes, pretty steadily."
+   },
+   {
+    "who": "agent",
+    "text": "May the team come in if you're not there?"
+   },
+   {
+    "who": "caller",
+    "text": "Yes, please."
+   },
+   {
+    "who": "agent",
+    "text": "Thank you. What's your name?"
+   }
+  ]
+ },
+ {
+  "id": "real-estate",
+  "group": "home",
+  "name": "Real estate brokerage",
+  "headline": "Every sign call answered, even mid-showing",
+  "body": "A polished AI receptionist takes buyer, seller and showing calls, flags deadlines and wire concerns, and hands your agents clear notes. It never guesses at price or status.",
+  "bullets": [
+   "Captures the address, timing and agent status",
+   "Takes seller valuation requests without quoting a number",
+   "Flags offer deadlines and possible wire fraud",
+   "Stays neutral on neighborhoods and schools"
+  ],
+  "sampleCall": [
+   {
+    "who": "caller",
+    "text": "I saw your sign on Cypress Crest."
+   },
+   {
+    "who": "agent",
+    "text": "Lovely, I can help. Would you like to see it?"
+   },
+   {
+    "who": "caller",
+    "text": "Yes, this weekend if possible."
+   },
+   {
+    "who": "agent",
+    "text": "I will pass that on. Are you already working with an agent?"
+   },
+   {
+    "who": "caller",
+    "text": "No, not yet."
+   },
+   {
+    "who": "agent",
+    "text": "Got it. What's your name?"
+   },
+   {
+    "who": "caller",
+    "text": "Priya."
+   },
+   {
+    "who": "agent",
+    "text": "Thanks, Priya. What is the best number for you?"
+   }
+  ]
+ },
+ {
+  "id": "luxury-car-rental",
+  "group": "luxury",
+  "name": "Luxury and exotic car rental",
+  "headline": "Every exotic rental call answered, day or night",
+  "body": "An AI receptionist that handles price, deposit and requirement questions, gathers dates and driver details, and flags renters who need your team now.",
+  "bullets": [
+   "Captures the car, dates and driver basics on every lead",
+   "Flags road problems and extension requests as urgent",
+   "Never promises a car or takes card numbers by phone"
+  ],
+  "sampleCall": [
+   {
+    "who": "caller",
+    "text": "Is the Huracan free this Saturday?"
+   },
+   {
+    "who": "agent",
+    "text": "Great pick. The team confirms availability. Is it just Saturday?"
+   },
+   {
+    "who": "caller",
+    "text": "Saturday and Sunday."
+   },
+   {
+    "who": "agent",
+    "text": "Got it. How old is the driver?"
+   },
+   {
+    "who": "caller",
+    "text": "Thirty one."
+   },
+   {
+    "who": "agent",
+    "text": "Thanks. Do you have a licence and your own car insurance?"
+   },
+   {
+    "who": "caller",
+    "text": "Yes, both."
+   },
+   {
+    "who": "agent",
+    "text": "Perfect. What's your name and best number for the team?"
+   }
+  ]
+ },
+ {
+  "id": "chauffeur",
+  "group": "luxury",
+  "name": "Chauffeur and limousine service",
+  "headline": "Never miss a ride request, even at 3 AM",
+  "body": "An AI receptionist that takes pickup, flight, passenger and bag details, and gets your dispatcher on riders who are waiting right now.",
+  "bullets": [
+   "Gathers time, route, flight, riders and bags for every quote",
+   "Flags waiting riders and last-minute changes as urgent",
+   "Never promises a car, driver or arrival time"
+  ],
+  "sampleCall": [
+   {
+    "who": "caller",
+    "text": "I need a ride from the airport on Friday."
+   },
+   {
+    "who": "agent",
+    "text": "Happy to take that down. What is your flight number?"
+   },
+   {
+    "who": "caller",
+    "text": "I do not have it handy, but it lands at nine."
+   },
+   {
+    "who": "agent",
+    "text": "No problem. Is that nine in the morning or at night?"
+   },
+   {
+    "who": "caller",
+    "text": "At night."
+   },
+   {
+    "who": "agent",
+    "text": "Got it. Where are you headed?"
+   },
+   {
+    "who": "caller",
+    "text": "Downtown, two of us with two bags."
+   },
+   {
+    "who": "agent",
+    "text": "A sedan should fit. What's your name and best number?"
+   }
+  ]
+ },
+ {
+  "id": "private-jet-charter",
+  "group": "luxury",
+  "name": "Private jet charter",
+  "headline": "Every charter request caught, even at midnight",
+  "body": "An AI receptionist that takes route, dates, passengers, bags and pets, flags stranded and short notice travelers, and keeps client details private.",
+  "bullets": [
+   "Collects a quote-ready trip brief on the first call",
+   "Flags short notice and day of travel problems as urgent",
+   "Never quotes a flight or claims an aircraft is free"
+  ],
+  "sampleCall": [
+   {
+    "who": "caller",
+    "text": "I need to get to Aspen on Friday."
+   },
+   {
+    "who": "agent",
+    "text": "Happy to start that. Where are you flying from?"
+   },
+   {
+    "who": "caller",
+    "text": "White Plains. Four of us."
+   },
+   {
+    "who": "agent",
+    "text": "Got it. One way, or coming back?"
+   },
+   {
+    "who": "caller",
+    "text": "Back Sunday."
+   },
+   {
+    "who": "agent",
+    "text": "Thanks. Any bags, skis or pets?"
+   },
+   {
+    "who": "caller",
+    "text": "Skis and one dog."
+   },
+   {
+    "who": "agent",
+    "text": "Noted. What's your name and best number for the team?"
+   }
+  ]
+ },
+ {
+  "id": "yacht-charter",
+  "group": "luxury",
+  "name": "Yacht charter",
+  "headline": "Catch every charter call, even when you are on the water",
+  "body": "An AI receptionist that gathers date, guests, port and crew choice, answers from your own facts, and flags calls from boats that need your team now.",
+  "bullets": [
+   "Captures date, group size, occasion and port on every lead",
+   "Never stretches a guest limit or promises a boat",
+   "Sends anyone in danger to VHF 16 or 911 first"
+  ],
+  "sampleCall": [
+   {
+    "who": "caller",
+    "text": "We want a boat for my birthday."
+   },
+   {
+    "who": "agent",
+    "text": "Happy birthday. What date are you thinking?"
+   },
+   {
+    "who": "caller",
+    "text": "The twentieth."
+   },
+   {
+    "who": "agent",
+    "text": "Great. How many guests, children included?"
+   },
+   {
+    "who": "caller",
+    "text": "Six adults."
+   },
+   {
+    "who": "agent",
+    "text": "Would you like our captain and crew, or a bareboat?"
+   },
+   {
+    "who": "caller",
+    "text": "With crew."
+   },
+   {
+    "who": "agent",
+    "text": "Lovely. What's your name and best number for the team?"
+   }
+  ]
+ },
+ {
+  "id": "event-venue",
+  "group": "luxury",
+  "name": "Event venue",
+  "headline": "Never miss the call that starts a booking",
+  "body": "An AI receptionist that takes dates, backup dates and guest counts, lines up tours for your team, and flags problems at events happening now.",
+  "bullets": [
+   "Collects date, backup date, headcount and event type",
+   "Never claims a date is open or stretches capacity",
+   "Flags vendor and guest problems on event day as urgent"
+  ],
+  "sampleCall": [
+   {
+    "who": "caller",
+    "text": "Is June twelfth free for a wedding?"
+   },
+   {
+    "who": "agent",
+    "text": "Congratulations. The team checks the calendar. Any backup date?"
+   },
+   {
+    "who": "caller",
+    "text": "The nineteenth."
+   },
+   {
+    "who": "agent",
+    "text": "Got it. About how many guests?"
+   },
+   {
+    "who": "caller",
+    "text": "Around one hundred forty."
+   },
+   {
+    "who": "agent",
+    "text": "Would you like to come for a tour?"
+   },
+   {
+    "who": "caller",
+    "text": "Yes, a weekday."
+   },
+   {
+    "who": "agent",
+    "text": "Lovely. What's your name and best number for the team?"
+   }
+  ]
+ }
+]
