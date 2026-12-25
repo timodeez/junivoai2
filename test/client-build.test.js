@@ -7,7 +7,10 @@ import { build } from '../templates/build.mjs';
 import { starter } from '../templates/core/clientInput.mjs';
 import pack from '../templates/industries/dental.mjs';
 import { DEMO_AGENTS } from '../api/_lib/demoCall.js';
-import { sendAlert } from '../api/_lib/retellAlert.js';
+import { sign } from 'retell-sdk';
+import { handleRetellWebhook, sendAlert } from '../api/_lib/retellAlert.js';
+import { loadClients, clientFor } from '../api/_lib/clients.js';
+import { loadFeed } from '../api/_lib/portalFeed.js';
 
 const target = 'businesses/blue-harbor.json';
 const agent = 'agent_local_dental_01';
@@ -248,4 +251,72 @@ test('a complete optional link and separate staffed transfer pass flow validatio
   const nodes=JSON.parse(read(b.id,'agent.json')).conversationFlow.nodes;
   assert.ok(nodes.some(n=>n.type==='sms'));
   assert.ok(nodes.some(n=>n.type==='transfer_call'));
+});
+
+test('all 18 generated client settings route signed reviews and keep confirmed numbers on the right desk',async t=>{
+  const {base,run,read}=harness(t);
+  const env={
+    RETELL_WEBHOOK_API_KEY:'fixture-signing', SECRET_API_KEY_RETELL:'fixture-read',
+    RESEND_API_KEY:'fixture-mail', ALERT_EMAIL_FROM:'alerts@example.test',
+    PORTAL_SECRET:'fixture-'.repeat(8),
+  };
+  const now=Date.now();
+  const calls=[], entries=[], routes={}, notices=[];
+  const list=await run(['--all']);
+  for (const [i,{folder}] of list.entries()) {
+    const id='office-'+i;
+    const voice='agent_office_'+i;
+    const {answers}=JSON.parse(read(folder,'starter.json'));
+    const input={...fixture(), id, industry:folder, name:'Fictional office '+i,
+      logins:['desk'+i+'@blue-harbor.training'], alertEmail:'review'+i+'@blue-harbor.training',
+      answers:Object.fromEntries(Object.keys(answers).map(k=>[k,'Ask staff for confirmation.']))};
+    const file='businesses/'+id+'.json';
+    fs.writeFileSync(path.join(base,file),JSON.stringify(input));
+    await run([file,'--agent',voice],env);
+    const settings=read(id,'settings.md');
+    const entry=key=>JSON.parse(settings.split('## '+key+' entry\n~~~json\n')[1].split('\n~~~')[0]);
+    entries.push(entry('PORTAL_CLIENTS'));
+    Object.assign(routes,entry('ALERT_ROUTES'));
+    env.PORTAL_CLIENTS=JSON.stringify(entries);
+    env.ALERT_ROUTES=JSON.stringify(routes);
+    const draft=JSON.parse(read(id,'agent.json'));
+    const [tool]=draft.post_session_tools;
+    assert.equal(tool.name,'email_staff_alert');
+    assert.equal(tool.args_at_root,false);
+    // Deliberately reuse a provider call ID across offices.
+    calls.push({agent_id:voice,call_id:'shared_call',call_type:'phone_call',direction:'inbound',
+      start_timestamp:now-1000,call_status:'ended',transcript:'Private case details',
+      call_analysis:{custom_analysis_data:{needs_staff_followup:true,callback_confirmed:true,
+        caller_name:'Caller '+i,callback_number:'31055501'+String(i).padStart(2,'0')}}});
+  }
+  const clients=loadClients(env);
+  assert.equal(clients.length,19); // Existing workspace plus 18 new clients.
+  async function deliver(payload) {
+    const rawBody=JSON.stringify(payload);
+    const signature=await sign(rawBody,env.RETELL_WEBHOOK_API_KEY);
+    return handleRetellWebhook({rawBody,signature,env,fetchImpl:async (url,init)=>{
+      assert.equal(url,'https://api.resend.com/emails');
+      notices.push({...JSON.parse(init.body),key:init.headers['Idempotency-Key']});
+      return {ok:true};
+    }});
+  }
+  for (const [i,call] of calls.entries()) {
+    const result=await deliver({name:'email_staff_alert',call,args:{}});
+    assert.equal(result.body.alerted,true);
+    assert.deepEqual(notices.at(-1).to,['review'+i+'@blue-harbor.training']);
+    assert.equal((await deliver({event:'call_analyzed',call})).body.duplicate,true);
+    const client=clientFor(clients,'desk'+i+'@blue-harbor.training');
+    const feed=await loadFeed({env,client,now,fetchImpl:async (url,init)=>{
+      assert.ok(url.endsWith('/list-calls'));
+      assert.deepEqual(JSON.parse(init.body).filter_criteria.agent,[{agent_id:call.agent_id}]);
+      // Simulate a provider returning all offices despite that filter.
+      return {ok:true,json:async()=>({items:calls,has_more:false})};
+    }});
+    assert.equal(feed.items.length,1);
+    assert.equal(feed.items[0].contact.name,'Caller '+i);
+    assert.equal(feed.items[0].contact.number.replace(/\D/g,''),call.call_analysis.custom_analysis_data.callback_number);
+  }
+  assert.equal(notices.length,18);
+  assert.equal(new Set(notices.map(n=>n.key)).size,18);
+  assert.doesNotMatch(JSON.stringify(notices),/Private case details|shared_call|Caller \d|31055501/);
 });

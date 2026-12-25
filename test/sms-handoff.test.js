@@ -89,10 +89,11 @@ test('only the exact function, explicit boolean consent and one allowed method c
 test('new input and legacy input have identical outputs and retry keys, including pending calls', async () => {
   for (const method of ['text', 'call']) {
     const results = [];
+    const turn = user(method);
     for (const field of ['reply_method', 'method']) {
       const input = { [field]: method, consent: true };
       const pending = { role: 'tool_call_invocation', name: request.name, arguments: JSON.stringify(input) };
-      const r = await run({ ...choose(method, user(method), pending), args: input });
+      const r = await run({ ...choose(method, turn, pending), args: input });
       assert.deepEqual(r.body, { accepted: true, method });
       assert.deepEqual(r.calls.map(c => c.url), [MAIL]);
       results.push(r.calls[0].init.headers['Idempotency-Key']);
@@ -218,6 +219,29 @@ test('same request has a stable opaque Resend key across retries, including conc
   assert.equal(key(a), key(await run(minimal)));
   assert.notEqual(key(a), key(await run({ ...request, chat: { ...live, chat_id: 'chat_another' } })));
   assert.notEqual(key(a), key(await run(choose('call', user('call me back')))));
+});
+
+test('a later request in the same thread gets its own notice even when the method is unchanged', async () => {
+  const now = Date.now();
+  const delivered = new Set();
+  async function send(...messages) {
+    const result = await run(choose('call', ...messages));
+    assert.deepEqual(result.body, {accepted: true, method: 'call'});
+    const key = result.calls[0].init.headers['Idempotency-Key'];
+    assert.match(key, /^retell-review-v3-[0-9a-f]{64}$/);
+    delivered.add(key);
+    return key;
+  }
+  const first = { ...user('call me', now - 60000), message_id: 'private_message_a' };
+  const second = { ...user('call me', now), message_id: 'private_message_b' };
+  const key = await send(first);
+  assert.equal(await send(first), key);
+  const next = await send(first, second);
+  assert.notEqual(next, key);
+  assert.equal(await send(first, second), next);
+  assert.equal(delivered.size, 2);
+  assert.notEqual(await send({ ...second, message_id: 'private_message_c' }), next);
+  assert.notEqual(await send(user('call', now - 5000)), await send(user('call', now)));
 });
 
 test('missing SMS evidence in either wrapper requires a private, authenticated, uncached lookup', async () => {

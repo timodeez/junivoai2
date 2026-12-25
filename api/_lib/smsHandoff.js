@@ -89,10 +89,12 @@ export async function handleSmsHandoff({ rawBody, signature, env = process.env, 
   if (turn.method === 'clarify') return { status: 200, body: { accepted: false, clarify: true } };
   if (turn.method !== method) return decline();
 
-  // sendAlert derives a keyed digest for Resend. Separate a changed preference
-  // from retries of the same request. Do not inherit any SMS or Slack route.
+  // Deduplicate the signed user turn, not the entire chat. A later request
+  // using the same method must reach staff too. Old messages may lack an ID.
+  // sendAlert exposes only a fixed-length keyed digest to the mail provider.
+  const turnKey = JSON.stringify([agent, id, method, turn.time, validId(turn.id) ? turn.id : null]);
   const { sent, failed } = await sendAlert({ email_to: route.email_to }, notice(method), {
-    env, fetchImpl, callId: 'sms-followup/v1/' + agent + '/' + id + '/' + method,
+    env, fetchImpl, callId: 'sms-followup/v2/' + turnKey,
   });
   if (!sent) return decline(failed ? 502 : 503);
   return { status: 200, body: { accepted: true, method } };

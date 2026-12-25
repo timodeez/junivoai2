@@ -9,7 +9,7 @@
 import { createHmac } from 'node:crypto';
 import { verify } from 'retell-sdk';
 import { loadClients, mayUseDefaultRoute, seesContacts } from './clients.js';
-import { isTest } from './portalFeed.js';
+import { isTest, reviewSignals } from './portalFeed.js';
 import { confirmedNumber } from './callback.js';
 export { cleanPhone } from './callback.js';
 
@@ -32,21 +32,6 @@ const URGENCIES = ['low', 'normal', 'high'];
 const LANGUAGES = { en: 'English', english: 'English', ko: 'Korean', korean: 'Korean' };
 
 const MAX_FIELD = 60;
-
-// Technical failures can arrive before analysis, or without a follow-up flag.
-// A failed call authorizes a private review only, never contact with the caller.
-const FAILED_REASONS = new Set([
-  'concurrency_limit_reached', 'no_valid_payment', 'dial_busy', 'dial_failed',
-  'dial_no_answer', 'invalid_destination', 'telephony_provider_permission_denied',
-  'telephony_provider_unavailable', 'sip_routing_error', 'registered_call_timeout',
-]);
-
-function failedCall(call) {
-  const reason = clean(call.disconnection_reason).toLowerCase();
-  return ['error', 'not_connected'].includes(call.call_status)
-    || reason.startsWith('error_') || FAILED_REASONS.has(reason)
-    || toBool(call.call_analysis?.call_successful) === false;
-}
 
 function excludedSource(source) {
   const { call_type: type, direction } = source ?? {};
@@ -82,15 +67,15 @@ function isUnfilledTemplate(value) {
   return typeof value === 'string' && /^\s*\{\{[^}]*\}\}\s*$/.test(value);
 }
 
-// Some installations return additional consent signals. They may veto a
-// callback, but are not required fields on every industry template.
-const OPTIONAL_CONSENT = ['callback_requested','callback_consent','do_not_call','consent_withdrawn'];
+// Some installations return additional review or consent signals.
+// These can prompt review or veto a callback, never authorize one.
+const OPTIONAL_FIELDS = ['staff_requested','callback_requested','callback_consent','do_not_call','consent_withdrawn'];
 
 /** Keep only known fields from an object, dropping empty and unfilled values. */
 export function pickAnalysisFields(obj) {
   const out = {};
   if (!obj || typeof obj !== 'object') return out;
-  for (const key of [...ANALYSIS_FIELDS,...OPTIONAL_CONSENT]) {
+  for (const key of [...ANALYSIS_FIELDS,...OPTIONAL_FIELDS]) {
     const v = obj[key];
     if (v === null || v === undefined || v === '' || isUnfilledTemplate(v)) continue;
     out[key] = v;
@@ -99,12 +84,13 @@ export function pickAnalysisFields(obj) {
 }
 
 /**
- * Reduce a Retell `call` object to the alert fields. Anything not listed in
- * ANALYSIS_FIELDS is ignored, whatever the agent puts there. `data` defaults
+ * Reduce a Retell `call` object to the alert fields. Only known analysis and
+ * optional review signals are used. `data` defaults
  * to the call's post-call analysis; a post-call function may pass its own.
  */
 export function extractAlertFields(call = {}, data = pickAnalysisFields(call.call_analysis?.custom_analysis_data)) {
   const lang = clean(data.language, 20).toLowerCase();
+  const { failed, staff, urgent } = reviewSignals(call, true, data);
   return {
     callId: clean(call.call_id, 160),
     agentId: clean(call.agent_id, 160),
@@ -116,9 +102,9 @@ export function extractAlertFields(call = {}, data = pickAnalysisFields(call.cal
     preferredTimes: clean(data.preferred_times, 60),
     smsSent: toBool(data.sms_sent),
     needsFollowup: toBool(data.needs_staff_followup),
-    urgency: oneOf(data.urgency, URGENCIES, ''),
+    urgency: urgent ? 'high' : oneOf(data.urgency, URGENCIES, ''),
     hasAnalysis: Object.keys(data).length > 0,
-    failed: failedCall(call),
+    failed, staff,
   };
 }
 
@@ -128,7 +114,7 @@ export function extractAlertFields(call = {}, data = pickAnalysisFields(call.cal
  * than an extra alert. ALERT_ON_ALL_CALLS=true alerts on every analyzed call.
  */
 export function shouldAlert(fields, { alertOnAll = false } = {}) {
-  if (alertOnAll || fields.failed || fields.urgency === 'high') return true;
+  if (alertOnAll || fields.failed || fields.staff || fields.urgency === 'high') return true;
   if (!fields.hasAnalysis) return true;
   if (fields.needsFollowup === true) return true;
   if (fields.needsFollowup === null) return true;
@@ -286,7 +272,8 @@ export function _resetSeen() {
 
 /**
  * Retell reaches this route three ways; all are signed the same way:
- * - Agent webhook: `{ event, call }`. Only `call_analyzed` carries the analysis.
+ * - Agent webhook: `{ event, call }`. Review known failures and transfer
+ *   cancellations even if they arrive before `call_analyzed`.
  * - Workflow post-call custom function: `{ name, call, args }` (no `event`).
  *   It runs after Post Call Extraction; analysis is read from
  *   `call.call_analysis` and, where missing, from `args`.
@@ -300,11 +287,12 @@ export function parsePayload(payload) {
   if (typeof payload.event === 'string') {
     const call = payload.call && typeof payload.call === 'object' ? payload.call : {};
     if (payload.event === 'call_ended') {
-      if (call.call_type !== 'phone_call' || call.direction !== 'inbound' || !failedCall(call)) {
+      const { failed, staff, urgent } = reviewSignals(call, true);
+      if (call.call_type !== 'phone_call' || call.direction !== 'inbound' || !(failed || staff || urgent)) {
         return { ignore: true };
       }
       if (!clean(call.call_id, 80)) return { invalid: true };
-    } else if (payload.event !== 'call_analyzed') return { ignore: true };
+    } else if (!['call_analyzed', 'transfer_cancelled'].includes(payload.event)) return { ignore: true };
     return { call, data: pickAnalysisFields(call.call_analysis?.custom_analysis_data) };
   }
   if (payload.call && typeof payload.call === 'object') {
@@ -348,13 +336,16 @@ export async function handleRetellWebhook({ rawBody, signature, env = process.en
   }
 
   const parsed = parsePayload(payload);
-  // Normal completions wait for analysis. Failed inbound calls can alert sooner.
+  // Normal completions wait for analysis. Known failures or requests can alert sooner.
   if (parsed.ignore) return { status: 204, body: null };
   if (parsed.invalid) return { status: 400, body: { error: 'Unrecognized payload' } };
 
   if (isTest(payload) || isTest(parsed.call)) return { status: 204, body: null };
   let scope = '';
-  if (String(env.PORTAL_CLIENTS ?? '').trim()) {
+  // Cancellations are separate signed events, sometimes before the call
+  // ends. Even legacy deployments must register the originating voice agent.
+  const transferCancelled = payload.event === 'transfer_cancelled';
+  if (transferCancelled || String(env.PORTAL_CLIENTS ?? '').trim()) {
     // Only configured, signed voice contexts may create staff work. In a
     // shared workspace, a tool's free-form arguments cannot select a client.
     const agent = parsed.call.agent_id;
@@ -363,7 +354,7 @@ export async function handleRetellWebhook({ rawBody, signature, env = process.en
       return { status: 400, body: { error: 'Unrecognized agent' } };
     }
     const postCall = payload.event == null && payload.name === 'email_staff_alert' && payload.call != null;
-    if (client.contacts && ((!postCall && !['call_analyzed','call_ended'].includes(payload.event)) ||
+    if ((client.contacts || transferCancelled) && ((!postCall && !['call_analyzed','call_ended','transfer_cancelled'].includes(payload.event)) ||
         parsed.call.call_type !== 'phone_call' || parsed.call.direction !== 'inbound' ||
         typeof parsed.call.call_id !== 'string' || !/^[A-Za-z0-9_-]{1,160}$/.test(parsed.call.call_id))) {
       return { status: 400, body: { error: 'Inbound call event required' } };
@@ -372,6 +363,7 @@ export async function handleRetellWebhook({ rawBody, signature, env = process.en
   }
 
   const fields = extractAlertFields(parsed.call, parsed.data);
+  if (transferCancelled) fields.failed = true;
   const alertOnAll = toBool(env.ALERT_ON_ALL_CALLS) === true;
   if (!shouldAlert(fields, { alertOnAll })) return { status: 200, body: { alerted: false } };
   // The private call record is authoritative. Allow urgent escalations through.
