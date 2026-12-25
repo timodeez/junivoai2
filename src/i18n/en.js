@@ -64,7 +64,6 @@ const en = {
           "Follows up on every web form, missed call & chat lead",
           "Overcomes pricing objections with trained scripts",
           "Creates urgency around limited consultation slots",
-          "Re-engages no-shows and cancelled appointments",
           "Sentiment analysis flags high-intent leads for your team"
         ],
         previewTitle: "Lead Follow-up Preview",

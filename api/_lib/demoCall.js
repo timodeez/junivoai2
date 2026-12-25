@@ -121,7 +121,10 @@ function gatewayConnection(call, agent, now) {
 
 export async function startDemo({ body, headers = {}, ip = '', env = process.env, store, now = Date.now(), createCall }) {
   if (!sameSite(headers, env)) return { status: 403, body: { error: 'Not allowed' } };
-  const checkOnly = body?.check_only === true;
+  // Page views only ask whether the demo is switched on. Read the saved
+  // allowances once a visitor chooses to use it, to keep storage reads low.
+  const settingsOnly = body?.check_only === true;
+  const checkOnly = settingsOnly || body?.check_only === 'limits';
   if (!DEMO_AGENTS.includes(body?.agent_id) || !Object.hasOwn(body, 'agent_id') ||
       Object.keys(body).length !== (checkOnly ? 2 : 1)) {
     return { status: 403, body: { error: 'Agent not allowed' } };
@@ -134,7 +137,9 @@ export async function startDemo({ body, headers = {}, ip = '', env = process.env
     if (isProductionAgent(body.agent_id, env)) return paused();
     const day = pacific.format(now);
     const visitor = createHmac('sha256', secret).update('demo/' + day + '/' + network(ip)).digest('hex').slice(0, 16);
-    const allowed = await count(store ?? createStore(env), visitor, day, now, daily, personal, checkOnly);
+    const db = store ?? createStore(env);
+    if (settingsOnly) return { status: 200, body: { available: true } };
+    const allowed = await count(db, visitor, day, now, daily, personal, checkOnly);
     if (!allowed) return { status: 429, body: { error: 'Demo limit reached' } };
     if (checkOnly) return { status: 200, body: { available: true } };
   } catch {
