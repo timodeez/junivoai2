@@ -3,6 +3,7 @@ import {Activity,ArrowUpRight,ArrowRight,BarChart3,CalendarCheck2,Check,ChevronR
   Inbox,LayoutDashboard,LoaderCircle,LogOut,MessageCircle,MessagesSquare,Phone,Plug,Plus,RefreshCw,Tags,X} from 'lucide-react';
 import {Logo} from '../components/Navbar.jsx';
 import {deskChange, deskSetup, deskState, filterDesk, needs, stages} from './deskState.js';
+import Connections from './DeskConnections.jsx';
 import PortalMarketing from './PortalMarketing.jsx';
 import { offerReducer } from './offerDrafts.js';
 
@@ -86,22 +87,6 @@ function List({rows,edit,empty,zone}){
   </div>;
 }
 
-function Connections({config,sources}){
-  return <div className="grid sm:grid-cols-2 gap-4">
-    {[
-      [config.calls?'Retell · Calls':'Phone calls',status(sources,'Call'),config.calls,(config.languages?.length>1?'Inbound calls to the English and Korean agents.':'Inbound calls to your phone agent.')+(config.calls?' Open Retell to review a call by time.':' Open a follow-up in the inbox to see who to call back.')],
-      config.channels?.includes('SMS')!==false&&[config.chats?'Retell · SMS':'Text messages',status(sources,'SMS'),config.chats,'Inbound SMS conversations. Language and link status may be unavailable.'],
-      config.social&&['Manychat','Manual',config.social,'Review Instagram automations in Manychat. Log an inquiry in the inbox to track its outcome.'],
-      config.book&&[config.bookingSystem==='your booking system'?'Booking page':config.bookingSystem,'Manual',config.book,'Confirm bookings in '+config.bookingSystem+' and update the pipeline here. A sent link does not confirm a visit.'],
-      config.meta&&['Meta Ads Manager','Manual',config.meta,'Enter daily campaign totals or import a CSV in Ad performance.'],
-      config.packages&&['Package menu','Website',config.packages,'Check published package details against the booking page before advertising.']
-    ].filter(Boolean).map(([name,state,url,note])=>{const Card=url?'a':'div';return <Card key={name} {...(url?{href:url,target:'_blank',rel:'noreferrer'}:{})} className={panel+' p-5 '+(url?'hover:border-blue-300':'')}>
-      <div className="flex items-center justify-between gap-2 font-semibold">{name}{url&&<ArrowUpRight size={17}/>}</div>
-      <div className={'mt-4 text-xs font-semibold '+(state==='Connected'?'text-teal-700':['Unavailable','Partial'].includes(state)?'text-amber-700':'text-blue-700')}>{state}</div>
-      <p className="mt-2 text-sm leading-6 text-slate-600">{note}</p></Card>;})}
-  </div>;
-}
-
 export default function Desk({session,logout,lang,request,expired}){
   const {config}=session;
   const {sections,channels,languages,zone}=deskSetup(config);
@@ -120,6 +105,7 @@ export default function Desk({session,logout,lang,request,expired}){
     return ()=>window.removeEventListener('beforeunload',warn);
   },[drafts]);
   const [loading,setLoading]=useState(true);
+  const [stale,setStale]=useState(false);
   const [writing,setWriting]=useState(false);
   const [error,setError]=useState('');
   const [saved,setSaved]=useState(false);
@@ -148,8 +134,8 @@ export default function Desk({session,logout,lang,request,expired}){
   },[]);
   async function refresh(signal){
     setLoading(true);setError('');setSaved(false);
-    try {const next=await request('data',{},signal);if(!signal?.aborted)setData(next);}
-    catch(e){if(signal?.aborted)return;if(e.status===401)expired();else setError('Couldn’t refresh the dashboard. Try again.');}
+    try {const next=await request('data',{},signal);if(!signal?.aborted){setData(next);setStale(false);}}
+    catch(e){if(signal?.aborted)return;setStale(true);if(e.status===401)expired();else setError("Couldn't refresh the dashboard. Try again.");}
     finally{if(!signal?.aborted)setLoading(false);}
   }
   useEffect(()=>{const c=new AbortController();refresh(c.signal);return ()=>c.abort();},[]);
@@ -174,6 +160,7 @@ export default function Desk({session,logout,lang,request,expired}){
   }
   const sources=data?.sources||{};
   const issues=['Call','SMS'].filter(c=>channels.includes(c)&&status(sources,c)!=='Connected');
+  const alertsNeedSetup=!stale&&['callAlerts','textAlerts'].some(key=>['partial','missing'].includes(data?.connections?.[key]));
   const rows=data?[...data.items,...data.manual].filter(r=>r.at>=data.asOf-days*86400000)
     .map(r=>({stage:r.link?'Link sent':'New',revenue:0,campaign:'',resolved:false,...r,...data.updates[r.id]})).sort(order):[];
   const flagged=rows.filter(needs);
@@ -184,7 +171,7 @@ export default function Desk({session,logout,lang,request,expired}){
     ['Booked or later',rows.filter(r=>['Booked','Showed','Paid'].includes(r.stage)).length,CalendarCheck2,'bg-violet-50 text-violet-600'],
     ['Collected',cash(rows.reduce((n,r)=>n+r.revenue,0)),BarChart3,'bg-teal-50 text-teal-700']
   ];
-  return <div lang="en" className="min-h-screen font-sans bg-[#f5f7fb] text-slate-900 lg:flex">
+  return <div lang="en" className="min-h-screen font-sans bg-[#f9faff] text-[#141933] lg:flex">
     <aside className="lg:sticky lg:top-0 lg:h-screen lg:w-60 shrink-0 bg-white border-r border-b border-slate-200 flex flex-col">
       <div className="p-5 lg:px-6 lg:py-7 flex items-center justify-between"><a href={lang==="ko"?"/?lang=ko":"/?lang=en"}><Logo/></a><button className={button+' lg:hidden'} onClick={logout}><LogOut size={15}/>Log out</button></div>
       <div className="hidden lg:block px-6 pt-6 pb-3 text-xs font-semibold tracking-widest uppercase text-slate-500">Workspace</div>
@@ -195,7 +182,7 @@ export default function Desk({session,logout,lang,request,expired}){
       </label>
       <nav aria-label="Dashboard" className="hidden lg:flex flex-col overflow-y-auto gap-1 px-3 pb-3">
         {menu.map(([name,label,Icon])=><button key={name} aria-current={view===name?'page':undefined} onClick={()=>go(name)}
-          className={'flex items-center gap-3 rounded-xl px-3 py-3.5 text-sm whitespace-nowrap font-medium '+(view===name?'bg-blue-50 text-blue-700':'text-slate-600 hover:bg-slate-50')}>
+          className={'flex items-center gap-3 rounded-xl px-3 py-3.5 text-sm whitespace-nowrap font-medium '+(view===name?'bg-[#eeebff] text-[#5136d5]':'text-slate-600 hover:bg-slate-50')}>
           <Icon size={18}/>{label}{name==='inbox'&&flagged.length>0&&<span className="ml-auto rounded-lg bg-blue-100 text-blue-800 text-xs px-2 py-0.5">{flagged.length}</span>}</button>)}
       </nav>
       <div className="hidden lg:block mt-auto p-5 border-t border-slate-100">
@@ -208,7 +195,7 @@ export default function Desk({session,logout,lang,request,expired}){
         <div><div className="text-sm font-medium text-slate-500">{config.clinic}</div><h1 className="mt-1 font-bold text-3xl tracking-tight">{views.find(v=>v[0]===view)[1]}</h1></div>
         <div className="flex items-center gap-2 flex-wrap">
           {activity&&<select className={input} aria-label="Date range" value={days} onChange={e=>changeFilters({days:Number(e.target.value)})}>{[7,14,30].map(n=><option value={n} key={n}>Last {n} days</option>)}</select>}
-          <button className={button+' h-10'} disabled={loading||writing} onClick={()=>refresh()} title="Refresh" aria-label="Refresh"><RefreshCw size={16} className={loading?'animate-spin':''}/></button>
+          <button className={button+' h-10'} disabled={loading||writing} onClick={()=>refresh()} title="Refresh" aria-label={view==='connections'?'Refresh checks':'Refresh'}><RefreshCw size={16} className={loading?'animate-spin':''}/>{view==='connections'&&'Refresh checks'}</button>
           {activity&&data&&<button className={blue} onClick={()=>{setError('');setEdit({});}} disabled={writing||loading}><Plus size={16}/>Log inquiry</button>}
         </div>
       </header>
@@ -218,8 +205,11 @@ export default function Desk({session,logout,lang,request,expired}){
       {!data&&loading&&<div className="py-24 grid place-items-center"><LoaderCircle className="animate-spin text-blue-600" aria-label="Loading"/></div>}
       {data&&<>
         {view!=='ads'&&Object.keys(drafts).length>0&&<button className="text-sm text-blue-700 font-medium underline" onClick={()=>go('ads')}>Review unsaved ad entries ({Object.keys(drafts).length})</button>}
-        {activity&&issues.length>0&&<div role="status" className="flex items-center gap-3 text-sm rounded-xl bg-amber-50 border border-amber-200 p-4 text-amber-900">
-          <CircleAlert size={18} className="shrink-0"/><span>{issues.map(c=>c+' feed '+status(sources,c).toLowerCase()).join(' · ')}. Counts include available records only.</span>
+        {activity&&(issues.length>0||alertsNeedSetup)&&<div role="status" className="flex items-center gap-3 text-sm rounded-xl bg-amber-50 border border-amber-200 p-4 text-amber-900">
+          <CircleAlert size={18} className="shrink-0"/><span>
+            {issues.length>0&&issues.map(c=>c+' feed '+status(sources,c).toLowerCase()).join(' · ')+'. Counts include available records only. '}
+            {alertsNeedSetup&&'Staff notifications need attention. Check the inbox for follow-ups.'}
+          </span>
           <button className="font-semibold ml-auto underline" onClick={()=>go('connections')}>Details</button></div>}
         {overview&&<>
           <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
@@ -256,7 +246,8 @@ export default function Desk({session,logout,lang,request,expired}){
           <List key={JSON.stringify(filters)} rows={filtered} zone={zone} edit={setEdit} empty="No matching activity. Adjust the filters or log an inquiry."/>
         </section>}
         {activity&&<p className="text-xs text-slate-500 leading-5">Updated {stamp(data.asOf,zone)} · Counts reflect interactions, including manually logged inquiries. Booking stages and payments are entered by staff. Select a record to update it or open its source.</p>}
-        {view==='connections'&&<Connections config={config} sources={sources}/>}
+        {view==='connections'&&<Connections config={config} checks={data.connections} checkedAt={stamp(data.asOf,zone)}
+          loading={loading} stale={stale} openInbox={()=>go('inbox')}/>}
         {['ads','offers','messages'].includes(view)&&<PortalMarketing drafts={drafts} setDrafts={setDrafts} request={request} expired={expired} key={view} view={view} config={config} rows={rows} ledger={data.ledger} save={save} writing={writing||loading} lang={lang}
           offerState={offerState} dispatchOffer={dispatchOffer}/>}
         {edit&&<Edit row={edit} config={config} close={()=>setEdit(null)} save={save} writing={writing||loading} error={error}/>}

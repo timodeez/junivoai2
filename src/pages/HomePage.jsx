@@ -1,43 +1,88 @@
-import React from 'react';
-import { Phone, BookOpen, MessageSquare, UserCheck, Moon, Languages, CalendarCheck, ShieldCheck, PhoneForwarded, FileText, Mic } from 'lucide-react';
+import React, { useState } from 'react';
+import { ArrowRight, Flower2, House, Scale, Wrench, Phone, BookOpen, MessageSquare, UserCheck, Moon, Languages, CalendarCheck, ShieldCheck, PhoneForwarded, FileText, Mic } from 'lucide-react';
 import { CALENDAR_URL } from '../config.js';
 import HeroSection from '../components/HeroSection.jsx';
 import ROICalculator from '../components/ROICalculator.jsx';
 import { Section, SectionHeader, Placeholder, CheckList, Eyebrow } from '../components/ui.jsx';
 
+import SampleCall from '../components/SampleCall.jsx';
+import english from '../data/industries.json';
+import korean from '../data/industries.ko.json';
+
+const Tooth = () => <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
+  <path d="M12 4C10 4 9 2 6 3S2 8 4 12c1 3 1 9 4 9 2 0 1-7 4-7s2 7 4 7c3 0 3-6 4-9 2-4 1-8-2-9s-4 1-6 1Z"/>
+</svg>;
+const LINKS = [
+  ['med-spa', Flower2, 'Med spas', '메디스파'],
+  ['dental', Tooth, 'Dental', '치과'],
+  ['real-estate', House, 'Real estate', '부동산'],
+  ['personal-injury-law', Scale, 'Injury law', '상해 전문 로펌'],
+  ['hvac-plumbing', Wrench, 'HVAC & plumbing', '냉난방·배관'],
+];
 const STEP_ICONS = [Phone, BookOpen, MessageSquare, UserCheck];
 const FEATURE_ICONS = [Moon, Languages, CalendarCheck, ShieldCheck, PhoneForwarded, FileText];
 
 const HomePage = ({ lang, t, setPage }) => {
   const h = t.home;
+  const [industry, choose] = useState('med-spa');
+  const [preview, setPreview] = useState(null);
+  const sampleLang = preview?.page === lang ? preview.language : lang;
+  const industries = sampleLang === 'ko' ? korean : english;
+  const showSample = language => setPreview({ page: lang, language });
+  const ko = lang === 'ko';
   return (
     <>
-      <HeroSection lang={lang} t={t} />
+      <HeroSection lang={lang} t={t} onSample={showSample}/>
+      <nav className="j-band" aria-label={ko ? '업종별 안내' : 'Browse by industry'}>
+        <div className="j-frame j-links">
+          {LINKS.map(([id, Icon, name, label]) => (
+            <a key={id} href={`/industries/${id}?lang=${lang}`}>
+              <Icon size={23} strokeWidth={1.8} aria-hidden="true"/>{ko ? label : name}
+            </a>
+          ))}
+          <a href={`/industries?lang=${lang}`}>{ko ? '전체 18개 업종' : 'All 18 industries'}<ArrowRight aria-hidden="true" size={17}/></a>
+        </div>
+      </nav>
 
-      {/* How a call goes */}
-      <Section id="how-it-works" className="bg-white">
-        <SectionHeader eyebrow={h.steps.eyebrow} title={h.steps.title} />
-        <ol className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {h.steps.items.map((step, i) => {
-            const Icon = STEP_ICONS[i] || Phone;
-            return (
-              <li key={i} className="relative rounded-2xl border border-slate-200 bg-white p-6">
-                <div className="mb-5 flex items-center gap-3">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-                    <Icon size={20} aria-hidden="true" />
-                  </span>
-                  <span className="text-sm font-semibold text-slate-400">0{i + 1}</span>
+      <section id="how-it-works" className="j-frame j-how scroll-mt-20">
+        <div>
+          <Eyebrow>{h.steps.eyebrow}</Eyebrow>
+          <h2 className="j-title">{h.steps.title}</h2>
+          <ol className="j-steps">
+            {h.steps.items.map((step, i) => {
+              const Icon = STEP_ICONS[i];
+              return <li key={i}>
+                <span><Icon size={20} aria-hidden="true"/></span>
+                <div>
+                  <h3 className="font-semibold text-slate-900">{step.title}</h3>
+                  <p className="mt-1 text-[15px] leading-relaxed text-slate-600">{step.desc}</p>
                 </div>
-                <h3 className="text-lg font-semibold text-slate-900 break-keep">{step.title}</h3>
-                <p className="mt-2 text-[15px] leading-relaxed text-slate-600 break-keep">{step.desc}</p>
-              </li>
-            );
-          })}
-        </ol>
-      </Section>
+              </li>;
+            })}
+          </ol>
+        </div>
+        <div id="sample" className="min-w-0 scroll-mt-28">
+          <div className="j-fields">
+            <label>{ko ? '업종' : 'Industry'}
+              <select value={industry} onChange={e => choose(e.target.value)}>
+                {industries.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>
+            </label>
+            <label>{ko ? '예시 언어' : 'Sample language'}
+              <select value={sampleLang} onChange={e => showSample(e.target.value)}>
+                <option value="en">English</option>
+                <option value="ko">한국어</option>
+              </select>
+            </label>
+          </div>
+          <div lang={sampleLang}>
+            <SampleCall key={industry + sampleLang} industry={industries.find(item => item.id === industry)} lang={sampleLang} compact/>
+          </div>
+        </div>
+      </section>
 
       {/* Features */}
-      <Section className="border-y border-slate-200 bg-slate-50">
+      <Section className="bg-gradient-to-br from-blue-50 to-teal-50">
         <SectionHeader eyebrow={h.features.eyebrow} title={h.features.title} />
         <div className="grid gap-x-10 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
           {h.features.items.map((f, i) => {
@@ -59,13 +104,13 @@ const HomePage = ({ lang, t, setPage }) => {
 
       {/* Example customer */}
       <Section className="bg-white">
-        <div className="grid gap-10 rounded-3xl border border-slate-200 p-6 sm:p-10 lg:grid-cols-2 lg:gap-14">
+        <div className="grid gap-10 rounded-3xl bg-gradient-to-br from-[#fff0e9] via-[#fff4f3] to-[#f1eaff] p-6 sm:p-10 lg:grid-cols-2 lg:gap-14">
           <div>
             <Eyebrow className="mb-3">{h.example.eyebrow}</Eyebrow>
             <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl break-keep">{h.example.title}</h2>
             <p className="mt-4 text-slate-600 leading-relaxed break-keep">{h.example.body}</p>
           </div>
-          <div className="rounded-2xl bg-slate-50 p-6 self-center">
+          <div className="rounded-2xl bg-white/80 p-6 self-center">
             <CheckList items={h.example.points} />
           </div>
         </div>
@@ -104,7 +149,7 @@ const HomePage = ({ lang, t, setPage }) => {
 
       {/* CTA */}
       <section className="px-5 pb-20 sm:px-6 sm:pb-24">
-        <div className="mx-auto max-w-5xl rounded-3xl bg-slate-900 px-6 py-14 text-center sm:px-12 sm:py-16">
+        <div className="mx-auto max-w-6xl rounded-3xl j-sample px-6 py-14 text-center sm:px-12 sm:py-16">
           <h2 className="text-3xl font-bold tracking-tight text-white sm:text-4xl break-keep">{h.cta.title}</h2>
           <p className="mx-auto mt-4 max-w-xl text-lg text-slate-300 break-keep">{h.cta.subtitle}</p>
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">

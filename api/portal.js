@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { reserveDraft, writeIntro } from './_lib/offerDraft.js';
 import { loadFeed } from './_lib/portalFeed.js';
+import { portalConnections } from './_lib/portalConnections.js';
 import { FIRST_CLIENT, clientFor, loadClients, publicConfig } from './_lib/clients.js';
 import { createStore } from './_lib/portalStore.js';
 import { emptyRecords, applyChange, currentUpdates } from './_lib/portalRecords.js';
@@ -165,7 +166,8 @@ export function makePortal({env=process.env, store, fetchImpl=fetch, now=Date.no
         if (action==='data') {
           const [activity,record] = await Promise.all([feed({env,client,fetchImpl,now:time}),db.read(client.records)]);
           const saved = record.data || emptyRecords();
-          return ok({...activity,...saved,updates:currentUpdates(saved.updates,activity.items),asOf:time});
+          const connections = portalConnections(client,activity.sources,env);
+          return ok({...activity,...saved,connections,updates:currentUpdates(saved.updates,activity.items),asOf:time});
         }
         if (action==='save') {
           const record = await db.read(client.records);

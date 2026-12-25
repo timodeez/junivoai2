@@ -1,14 +1,16 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { MessageSquare, Zap, BarChart3, Globe, X, Menu, ChevronDown } from 'lucide-react';
+import { ArrowUpRight, MessageSquare, Zap, BarChart3, Globe, X, Menu, ChevronDown } from 'lucide-react';
 import { CALENDAR_URL } from '../config.js';
 
 export const Logo = ({ dark = false }) => (
   <span className="flex shrink-0 items-center gap-2 whitespace-nowrap">
-    <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600">
-      <Zap className="h-4 w-4 fill-current text-white" aria-hidden="true" />
-    </span>
-    <span className={`text-lg font-bold tracking-tight ${dark ? 'text-white' : 'text-slate-900'}`}>
-      JuniVo<span className="text-blue-600"> Ai</span>
+    <svg className={dark ? 'text-violet-300' : 'text-blue-600'} viewBox="0 0 36 36" width="34" height="34" aria-hidden="true">
+      <g stroke="currentColor" strokeWidth="4.6" strokeLinecap="round" transform="skewX(-9) translate(3)">
+        <path d="M4 17v6M11 9v18M18 4v28M25 9v14M32 14v4"/>
+      </g>
+    </svg>
+    <span className={`text-[23px] font-bold tracking-[-.055em] ${dark ? 'text-white' : 'text-slate-900'}`}>
+      JuniVo<span className={dark ? 'text-violet-300' : 'text-blue-600'}> AI</span>
     </span>
   </span>
 );
@@ -71,16 +73,16 @@ const Navbar = ({ lang, setLang, t, currentPage, setCurrentPage }) => {
     { page: 'product', label: t.nav.analytics, icon: BarChart3 },
   ];
   const linkClass = (page) =>
-    `text-sm font-medium transition-colors ${currentPage === page ? 'text-slate-900' : 'text-slate-500 hover:text-slate-900'}`;
+    `text-sm font-medium transition-colors ${currentPage === page ? 'text-slate-900' : 'text-slate-600 hover:text-blue-700'}`;
   const moreActive = more.some((m) => m.page === currentPage);
 
   return (
     <header ref={headerRef}
       className={`fixed inset-x-0 top-0 z-50 transition-colors ${
-        isScrolled || mobileOpen ? 'border-b border-slate-200 bg-white/95 backdrop-blur' : 'bg-transparent'
+        isScrolled || mobileOpen ? 'border-b border-slate-200 bg-white/95 backdrop-blur' : 'bg-white/70 backdrop-blur-md'
       }`}
     >
-      <nav className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:px-6" aria-label={lang==='ko'?'메인 메뉴':'Main'}>
+      <nav className="j-frame flex h-16 items-center justify-between lg:h-20" aria-label={lang==='ko'?'메인 메뉴':'Main'}>
         <button type="button" onClick={() => go('home')} aria-label="JuniVo Ai home">
           <Logo />
         </button>
@@ -96,7 +98,7 @@ const Navbar = ({ lang, setLang, t, currentPage, setCurrentPage }) => {
               type="button"
               onClick={() => setMoreOpen((o) => !o)}
               aria-expanded={moreOpen}
-              className={`flex items-center gap-1 text-sm font-medium transition-colors ${moreActive ? 'text-slate-900' : 'text-slate-500 hover:text-slate-900'}`}
+              className={`flex items-center gap-1 text-sm font-medium transition-colors ${moreActive ? 'text-slate-900' : 'text-slate-600 hover:text-blue-700'}`}
             >
               {t.nav.more} <ChevronDown size={14} className={`transition-transform ${moreOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
             </button>
@@ -124,14 +126,14 @@ const Navbar = ({ lang, setLang, t, currentPage, setCurrentPage }) => {
           <button
             type="button"
             onClick={toggleLang}
-            className="flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-bold text-slate-500 hover:text-slate-900"
+            className="flex items-center gap-1 rounded-full px-2 py-2 text-xs font-semibold text-slate-600 hover:text-blue-700"
             aria-label={lang === 'en' ? '한국어로 보기' : 'View in English'}
           >
-            <Globe className="h-3 w-3" aria-hidden="true" /> {lang === 'en' ? 'KR' : 'EN'}
+            <Globe className="h-4 w-4" aria-hidden="true" /> {lang === 'en' ? '한국어' : 'EN'}
           </button>
 
-          <a href={CALENDAR_URL} target="_blank" rel="noopener noreferrer" className="rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800">
-            {t.nav.bookDemo}
+          <a href={CALENDAR_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-full bg-slate-900 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700">
+            {t.nav.bookDemo} <ArrowUpRight aria-hidden="true" size={16}/>
           </a>
         </div>
 
@@ -140,10 +142,10 @@ const Navbar = ({ lang, setLang, t, currentPage, setCurrentPage }) => {
           <button
             type="button"
             onClick={toggleLang}
-            className="min-h-10 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-bold text-slate-500"
+            className="min-h-10 rounded-full px-2 py-2 text-xs font-semibold text-slate-500"
             aria-label={lang === 'en' ? '한국어로 보기' : 'View in English'}
           >
-            {lang === 'en' ? 'KR' : 'EN'}
+            {lang === 'en' ? '한국어' : 'EN'}
           </button>
           <button ref={menuButton} type="button" onClick={() => setMobileOpen((o) => !o)} className="p-2 text-slate-900" aria-expanded={mobileOpen} aria-label={t.nav.menu}>
             {mobileOpen ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}

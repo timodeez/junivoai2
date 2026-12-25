@@ -1,7 +1,6 @@
-import Retell from 'retell-sdk';
 import { startDemo } from './_lib/demoCall.js';
 
-function demoKey(env) {
+export function demoKey(env) {
   const dedicated = env.DEMO_RETELL_API_KEY?.trim();
   const shared = env.SECRET_API_KEY_RETELL?.trim();
   const optIn = env.DEMO_USE_SHARED_KEY === '1';
@@ -12,7 +11,19 @@ function demoKey(env) {
   return optIn ? shared : null;
 }
 
-export function webCallHandler({ env = process.env, store, fetchImpl } = {}) {
+// The installed Node SDK still targets the retired /v2/create-web-call.
+// Make one bounded v3 request. A retry could create a second paid call.
+async function createWebCall(fetchImpl, apiKey, options) {
+  const response = await fetchImpl('https://api.retellai.com/v3/create-web-call', {
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
+    headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
+    body: JSON.stringify(options),
+  });
+  if (!response.ok) throw Error('Web call failed');
+  return response.json();
+}
+
+export function webCallHandler({ env = process.env, store, fetchImpl = fetch } = {}) {
   return async function handler(req, res) {
     res.setHeader('Cache-Control', 'no-store');
     if (req.method !== 'POST') {
@@ -30,9 +41,7 @@ export function webCallHandler({ env = process.env, store, fetchImpl } = {}) {
     const ip = env.VERCEL ? req.headers['x-vercel-forwarded-for'] : req.socket?.remoteAddress;
     const result = await startDemo({
       body: req.body, headers: req.headers, ip, env, store,
-      createCall: options => new Retell({
-        apiKey, maxRetries: 0, timeout: 10000, fetch: fetchImpl, logLevel: 'off',
-      }).call.createWebCall(options),
+      createCall: options => createWebCall(fetchImpl, apiKey, options),
     });
     return res.status(result.status).json(result.body);
   };

@@ -8,10 +8,10 @@ const en = {
       salesAgent: "Sales Agent",
       chatbot: "Human Chatbot",
       analytics: "Conversation Intelligence",
-      solutions: "Solutions",
+      solutions: "Industries",
       pricing: "Pricing",
       login: "Client Login",
-      bookDemo: "Book Consultation",
+      bookDemo: "Book a call",
       getStarted: "Get Started"
     },
     platformPages: {
@@ -104,10 +104,10 @@ const en = {
       }
     },
     hero: {
-      status: "AI receptionist for medspas",
-      headline: "Every call answered,",
-      headlineHighlight: "even after hours.",
-      subheadline: "JuniVo answers in English and Korean, explains how to book and takes callback requests. Booking texts are available after sender approval and setup.",
+      status: "24/7 AI receptionist",
+      headline: "Every call,",
+      headlineHighlight: "answered.",
+      subheadline: "JuniVo answers questions in English and Korean, takes booking requests, and puts follow-ups in your team’s dashboard.",
       secondaryCta: "Book a consultation",
       demoLabel: "Live demo",
       demoNote: "Runs in your browser and uses your microphone. Demo calls may be recorded.",
@@ -174,13 +174,13 @@ const en = {
     // clearly marked "Owner to fill in" boxes until real content replaces them.
     home: {
       steps: {
-        eyebrow: "How a call goes",
-        title: "What happens when a client calls",
+        eyebrow: "How it works",
+        title: "From first ring to follow-up.",
         items: [
-          { title: "Picks up in their language", desc: "Every call starts with your recording notice. Callers press 2 for a Korean-speaking receptionist." },
-          { title: "Answers from your FAQ", desc: "Hours, parking, published prices, prep and policies, taken from your website and an FAQ you approve. If it doesn't know, it says so." },
-          { title: "Texts your booking link", desc: "With the caller's OK, it texts the link to your online booking page, so they choose a time in the system you already use." },
-          { title: "Hands off the rest", desc: "Callers can request a return call. The receptionist checks their number and flags the call for staff review." }
+          { title: "Picks up in their language", desc: "JuniVo greets callers with your recording notice and offers Korean when enabled." },
+          { title: "Answers from your FAQ", desc: "It uses your approved hours, prices and policies. When a question needs a person, it asks for a callback number." },
+          { title: "Shares your booking link", desc: "With texting enabled and the caller’s permission, it sends a link to your existing booking page." },
+          { title: "Gives your team the next step", desc: "Your team can review the request in the dashboard, return the call and track the outcome." }
         ]
       },
       features: {
@@ -230,10 +230,10 @@ const en = {
         ]
       },
       cta: {
-        title: "Hear it on a real call",
-        subtitle: "Try the live demo, or book a consultation and we'll walk through your call flow with you.",
+        title: "What would JuniVo say to your callers?",
+        subtitle: "Explore a sample call or tell us how your team handles the phone today.",
         btn: "Book a consultation",
-        demoBtn: "Try the live demo"
+        demoBtn: "Explore the demo"
       }
     },
     legal: {

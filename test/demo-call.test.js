@@ -1,11 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startDemo, DEMO_AGENTS, MAX_CALL_MS } from '../api/_lib/demoCall.js';
+import { startDemo, DEMO_AGENTS, MAX_CALL_MS, START_WINDOW_MS } from '../api/_lib/demoCall.js';
 import { webCallHandler } from '../api/create-web-call.js';
 import { AGENTS } from '../src/config.js';
+import { checkPublishedDemos } from '../scripts/demo-agents-check.mjs';
 
 const NOW = Date.UTC(2026, 11, 24, 20);
 const headers = { origin: 'https://www.junivoai.com', host: 'www.junivoai.com', 'sec-fetch-site': 'same-origin' };
+const gateway = { call_id: 'call_demo', access_token: 'test-token', transport: 'gateway',
+  ice_servers: [{ urls: ['turn:example.test'], username: 'temporary', credential: 'example' }] };
 
 function memoryStore() {
   let data = null, etag = null;
@@ -28,15 +31,18 @@ function fixture(env = {}) {
   const store = memoryStore();
   const calls = [];
   const start = (options = {}) => startDemo({ body: { agent_id: DEMO_AGENTS[0] }, headers, ip: '203.0.113.5', now: NOW,
-    store, env: { DEMO_DAILY_LIMIT: '25', PORTAL_SECRET: 'c'.repeat(64), ...env }, createCall: async (o) => { calls.push(o); return { access_token: 'token' }; }, ...options });
+    store, env: { DEMO_DAILY_LIMIT: '25', PORTAL_SECRET: 'c'.repeat(64), ...env }, createCall: async (o) => { calls.push(o); return gateway; }, ...options });
   return { calls, start, store };
 }
 
-test('every demo call is capped at three minutes', async () => {
+test('every demo call is capped at one minute with basic retention', async () => {
   const { calls, start } = fixture();
-  assert.deepEqual(await start(), { status: 200, body: { access_token: 'token' } });
-  assert.deepEqual(calls, [{ agent_id: DEMO_AGENTS[0], agent_version: 'latest_published', agent_override: { agent: { max_call_duration_ms: MAX_CALL_MS, end_call_after_silence_ms: 20000 } } }]);
-  assert.equal(MAX_CALL_MS, 180000);
+  assert.deepEqual(await start(), { status: 200, body: gateway });
+  assert.deepEqual(calls, [{ agent_id: DEMO_AGENTS[0], agent_version: 'latest_published', agent_override: { agent: {
+    max_call_duration_ms: MAX_CALL_MS, end_call_after_silence_ms: 20000, data_storage_setting: 'basic_attributes_only',
+  } } }]);
+  assert.equal(MAX_CALL_MS, 60000);
+  assert.equal(START_WINDOW_MS, 180000);
 });
 
 test('one visitor gets four calls a day, then others can still call', async () => {
@@ -58,11 +64,12 @@ test('the daily total includes ambiguous provider failures and missing tokens', 
   assert.equal(calls.length, 0);
 });
 
-test('only three demos start within one call length', async () => {
+test('only three demos start within three minutes even with shorter calls', async () => {
   const { start } = fixture();
   for (const ip of ['192.0.2.1', '192.0.2.2', '192.0.2.3']) assert.equal((await start({ ip })).status, 200);
   assert.equal((await start({ ip: '192.0.2.4' })).status, 429);
-  assert.equal((await start({ ip: '192.0.2.4', now: NOW + MAX_CALL_MS })).status, 200);
+  assert.equal((await start({ ip: '192.0.2.4', now: NOW + MAX_CALL_MS })).status, 429);
+  assert.equal((await start({ ip: '192.0.2.4', now: NOW + START_WINDOW_MS })).status, 200);
 });
 
 test('one IPv6 network counts as one visitor', async () => {
@@ -129,7 +136,7 @@ test('midnight Pacific refreshes the visitor hash and daily quota, preserving th
   for (let i = 0; i < 3; i++) assert.equal((await start({ now: midnight - 1000 })).status, 200);
   const before = (await store.read('demo-quota')).data;
   assert.equal((await start({ now: midnight })).status, 429);
-  assert.equal((await start({ now: midnight + MAX_CALL_MS })).status, 200);
+  assert.equal((await start({ now: midnight + START_WINDOW_MS })).status, 200);
   const after = (await store.read('demo-quota')).data;
   assert.notEqual(Object.keys(before.visitors)[0], Object.keys(after.visitors)[0]);
   assert.equal(after.total, 1);
@@ -151,6 +158,7 @@ test('client agents, malformed directories, unexpected fields and untrusted orig
     { PORTAL_CLIENTS: '{' },
     { PORTAL_SMS_ID: id }, { PORTAL_VOICE_IDS: 'agent_other, ' + id },
     { ALERT_ROUTES: JSON.stringify({ [id]: {} }) },
+    { ALERT_ROUTES: JSON.stringify({ [' ' + id + ' ']: {} }) }, { ALERT_ROUTES: '[]' },
     { DEMO_VISITOR_LIMIT: '0' }, { DEMO_DAILY_LIMIT: '0' }, { DEMO_DAILY_LIMIT: 'bad' },
     { DEMO_DAILY_LIMIT: undefined },
   ]) {
@@ -171,11 +179,13 @@ function endpoint(settings = {}, providerStatus = 200, store = memoryStore()) {
   if (env.DEMO_RETELL_API_KEY === undefined) delete env.DEMO_RETELL_API_KEY;
   const requests = [];
   const handler = webCallHandler({ env, store, fetchImpl: async (url, init) => {
-    requests.push({ url, headers: new Headers(init.headers), body: JSON.parse(init.body) });
-    return Response.json({ access_token: 'test-token', internal: 'hidden' }, { status: providerStatus });
+    requests.push({ url, method: init.method, redirect: init.redirect, signal: init.signal,
+      headers: new Headers(init.headers), body: JSON.parse(init.body) });
+    return Response.json({ ...gateway, internal: 'hidden', expires_at: Date.now() + 60000,
+      ice_servers: gateway.ice_servers.map(server => ({ ...server, hidden: true })) }, { status: providerStatus });
   } });
-  async function send(extra = {}, method = 'POST') {
-    const req = { method, body: { agent_id: DEMO_AGENTS[0] }, socket: { remoteAddress: '192.0.2.1' },
+  async function send(extra = {}, method = 'POST', body = { agent_id: DEMO_AGENTS[0] }) {
+    const req = { method, body, socket: { remoteAddress: '192.0.2.1' },
       headers: { ...headers, 'content-type': 'application/json', ...extra } };
     const res = { headers: {}, setHeader(k,v){this.headers[k]=v;},
       status(code){ this.code=code; return this; }, json(body){ this.body=body; return this; } };
@@ -212,13 +222,17 @@ test('1,000 simultaneous endpoint requests cannot spend without a shared quota r
   }
 });
 
-test('endpoint sends exactly one SDK request with the dedicated key and published version', async () => {
-  const { requests, send } = endpoint();
+test('endpoint sends exactly one v3 request with the dedicated key and published version', async () => {
+  const { requests, send } = endpoint({}, 201);
   const res = await send();
   assert.equal(res.code, 200);
   assert.equal(res.headers['Cache-Control'], 'no-store');
-  assert.deepEqual(res.body, { access_token: 'test-token' });
+  assert.deepEqual(res.body, gateway);
   assert.equal(requests.length, 1);
+  assert.equal(requests[0].url, 'https://api.retellai.com/v3/create-web-call');
+  assert.equal(requests[0].method, 'POST');
+  assert.equal(requests[0].redirect, 'error');
+  assert.ok(requests[0].signal instanceof AbortSignal);
   assert.equal(requests[0].headers.get('authorization'), 'Bearer fake-demo-key');
   assert.equal(requests[0].body.agent_version, 'latest_published');
   assert.equal(requests[0].body.agent_override.agent.max_call_duration_ms, MAX_CALL_MS);
@@ -252,4 +266,92 @@ test('Express ignores forwarded addresses and Vercel requires its own client hea
   assert.equal((await serverless.send({ 'x-real-ip':'192.0.2.1' })).code,503);
   assert.equal((await serverless.send({ 'x-vercel-forwarded-for':'192.0.2.1' })).code,200);
   assert.equal((await serverless.send({ 'x-vercel-forwarded-for':'192.0.2.1', 'x-forwarded-for':'192.0.2.9' })).code,429);
+});
+
+test('the two language preflights never write, return secrets or call Retell, and starts recheck quota', async () => {
+  const store = memoryStore();
+  const { send, requests } = endpoint({ DEMO_DAILY_LIMIT: '1' }, 201, store);
+  const check = agent_id => send({}, 'POST', { agent_id, check_only: true });
+  const results = await Promise.all(Array.from({ length: 100 }, (_, i) => check(DEMO_AGENTS[i % 2])));
+  for (const response of results) {
+    assert.equal(response.code, 200);
+    assert.deepEqual(response.body, { available: true });
+    assert.equal(response.headers['Cache-Control'], 'no-store');
+  }
+  assert.deepEqual(await store.read('demo-quota'), { data: null, etag: null });
+  assert.equal(requests.length, 0);
+  assert.equal((await send()).code, 200);
+  assert.equal((await check(DEMO_AGENTS[1])).code, 429);
+  assert.equal((await send()).code, 429);
+  assert.equal(requests.length, 1);
+});
+
+test('unconfigured, unsafe, cross-site and malformed readiness requests cannot issue calls', async () => {
+  const agent_id = DEMO_AGENTS[0];
+  const check = { agent_id, check_only: true };
+  for (const settings of [{ DEMO_DAILY_LIMIT: '0' }, { DEMO_RETELL_API_KEY: undefined },
+    { PORTAL_VOICE_IDS: agent_id }, { PORTAL_CLIENTS: 'not JSON' }]) {
+    const { send, requests } = endpoint(settings);
+    assert.equal((await send({}, 'POST', check)).code, 503);
+    assert.equal(requests.length, 0);
+  }
+  const { send, requests } = endpoint({}, 201, { async read() { throw Error('unavailable'); } });
+  assert.equal((await send({}, 'POST', check)).code, 503);
+  assert.equal((await send({ origin: 'https://other.test' }, 'POST', check)).code, 403);
+  for (const body of [{ ...check, agent_id: 'unknown' }, { ...check, extra: true },
+    { ...check, check_only: false }, { ...check, check_only: 'true' }]) {
+    assert.equal((await send({}, 'POST', body)).code, 403);
+  }
+  assert.equal(requests.length, 0);
+});
+
+test('a retired, mismatched, stale or malformed gateway response never exposes connection details', async () => {
+  for (const bad of [{ transport: 'livekit' }, { agent_id: DEMO_AGENTS[1] }, { call_type: 'phone_call' },
+    { call_id: '' }, { call_id: 'call/invalid' }, { access_token: ' ' }, { expires_at: NOW - 1 },
+    { ice_servers: null }, { ice_servers: [{ urls: ['https://example.test'] }] }]) {
+    const { start } = fixture({ DEMO_DAILY_LIMIT: '1' });
+    const result = await start({ createCall: async () => ({ ...gateway, ...bad }) });
+    assert.deepEqual(result, { status: 502, body: { error: 'Failed to create web call' } });
+    assert.equal((await start()).status, 429);
+  }
+});
+
+test('operator publication check uses only read-only requests and reports language and status', async () => {
+  const env = { DEMO_RETELL_API_KEY: 'fake-demo-key' };
+  const requests = [];
+  const result = await checkPublishedDemos({ env, fetchImpl: async (url, options) => {
+    requests.push({ url, options });
+    return Response.json({ agent_id: DEMO_AGENTS[0], is_published: true, version: 0, private: 'hidden' });
+  } });
+  assert.deepEqual(result, [{ language: 'English', published: true }, { language: 'Korean', published: false }]);
+  assert.equal(requests.length, 2);
+  for (const [index, { url, options }] of requests.entries()) {
+    assert.equal(url, 'https://api.retellai.com/get-agent/' + DEMO_AGENTS[index] + '?version=latest_published');
+    assert.equal(options.method, 'GET');
+    assert.equal(options.redirect, 'error');
+    assert.equal(options.headers.Authorization, 'Bearer fake-demo-key');
+    assert.equal(options.body, undefined);
+  }
+  for (const settings of [{}, { SECRET_API_KEY_RETELL: 'phone' }, { ...env, PORTAL_VOICE_IDS: DEMO_AGENTS.join(',') }]) {
+    let reads = 0;
+    const unavailable = await checkPublishedDemos({ env: settings, fetchImpl: () => { reads++; } });
+    assert.equal(reads, 0);
+    assert.ok(unavailable.every(item => !item.published));
+  }
+});
+
+test('an approved shared three-start pilot is capped across both languages and visitor networks', async () => {
+  const { send, requests } = endpoint({ VERCEL: '1', DEMO_RETELL_API_KEY: undefined, DEMO_USE_SHARED_KEY: '1',
+    DEMO_DAILY_LIMIT: '3', DEMO_VISITOR_LIMIT: '1' }, 201);
+  const attempt = n => send({ 'x-vercel-forwarded-for': '192.0.2.' + n }, 'POST', { agent_id: DEMO_AGENTS[n % 2] });
+  assert.equal((await attempt(1)).code, 200);
+  assert.equal((await attempt(1)).code, 429);
+  assert.equal((await attempt(2)).code, 200);
+  assert.equal((await attempt(3)).code, 200);
+  assert.equal((await attempt(4)).code, 429);
+  assert.equal(requests.length, 3);
+  assert.ok(requests.every(({ headers }) => headers.get('authorization') === 'Bearer fake-phone-key'));
+  const { start } = fixture({ DEMO_DAILY_LIMIT: '3' });
+  for (let n = 0; n < 3; n++) assert.equal((await start({ now: NOW + n * START_WINDOW_MS })).status, 200);
+  assert.equal((await start({ now: NOW + 3 * START_WINDOW_MS, ip: '192.0.2.4' })).status, 429);
 });

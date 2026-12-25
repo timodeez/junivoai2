@@ -1,136 +1,88 @@
-import React, { useEffect, useRef } from 'react';
-import { Mic, PhoneOff } from 'lucide-react';
-import AudioWave from './AudioWave.jsx';
+import React, { useEffect, useState } from 'react';
+import { ChevronDown, Globe2, MessagesSquare, Mic, PhoneOff, Volume2 } from 'lucide-react';
 import { AGENTS } from '../config.js';
+import { checkDemoAvailability } from '../hooks/demoSession.js';
 import { preloadRetellSdk } from '../hooks/useRetellCall.js';
+import VoiceOrb from './VoiceOrb.jsx';
 
-/**
- * The live voice demo: language picker, start/end button, status and a short
- * live transcript. Agent ids come from src/config.js and must stay in the
- * server's DEMO_AGENTS list (demo agents only).
- */
-const LiveCallCard = ({ t, call, selectedAgent, setSelectedAgent }) => {
-  const { callStatus, agentTalking, transcript, startCall, endCall } = call;
-  const isActive = callStatus === 'active';
-  const isConnecting = callStatus === 'connecting';
-  const isEnded = callStatus === 'ended';
-  const isBlocked = callStatus === 'blocked';
-  const isLimited = callStatus === 'limit';
-  const isPaused = callStatus === 'paused';
-  const ko = selectedAgent === AGENTS[1]?.id;
-  const isError = callStatus === 'error' || isBlocked || isLimited;
-  const canStart = !isActive && !isConnecting;
-  const lines = (transcript || []).filter((l) => l.content).slice(-4);
-  const scrollRef = useRef(null);
+export default function LiveCallCard({ t, call, selectedAgent, setSelectedAgent, onSample, onStart }) {
+  const { callStatus, agentTalking, endCall, audioBlocked, resumeAudio } = call;
+  const connecting = callStatus === 'connecting';
+  const active = callStatus === 'active';
+  const busy = active || connecting;
+  const ko = selectedAgent === AGENTS[1].id;
+  const [check, setCheck] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+  const availability = check?.id === selectedAgent ? check.status : 'checking';
+  const paused = ['paused', 'limit'].includes(callStatus) || availability !== 'ready';
 
   useEffect(() => {
-    if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-  }, [transcript]);
+    if (busy) { setCheck(null); return; }
+    const controller = new AbortController();
+    checkDemoAvailability(selectedAgent, { signal: controller.signal }).then(status => {
+      if (!controller.signal.aborted) setCheck({ id: selectedAgent, status });
+    }).catch(() => {
+      if (!controller.signal.aborted) setCheck({ id: selectedAgent, status: 'error' });
+    });
+    return () => controller.abort();
+  }, [selectedAgent, attempt, busy]);
 
+  const retry = () => {
+    call.reset();
+    setCheck(null);
+    setAttempt(n => n + 1);
+  };
+  let message = ko ? 'AI 데모 통화는 녹음될 수 있어요. 실제 개인정보나 의료 정보는 말씀하지 마세요.' :
+    'AI demo calls may be recorded. Please use fictional details and leave out medical information.';
+  if (active && call.listeningToGreeting) message = ko ? '인사말 재생 중 · 마이크 꺼짐' : 'Listening to the greeting · microphone off';
+  else if (active) message = agentTalking ? t.hero.agentSpeaking : t.hero.listening;
+  else if (connecting) message = t.hero.connecting;
+  else if (paused) {
+    if (availability === 'checking') message = ko ? '음성 데모 확인 중…' : 'Checking voice availability…';
+    else if (availability === 'limit' || callStatus === 'limit') message = ko ? '현재 음성 데모 한도에 도달했어요.' : 'The voice demo has reached its limit.';
+    else message = ko ? '지금은 음성 데모를 이용할 수 없어요.' : 'Live voice is currently unavailable.';
+  }
   return (
-    <div id="demo" className="w-full max-w-md scroll-mt-24 rounded-3xl border border-slate-200 bg-white p-6 shadow-[0_12px_40px_rgba(15,23,42,0.08)] sm:p-8">
-      <div className="mb-6 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <span
-            className={`h-2 w-2 rounded-full ${isActive ? 'bg-emerald-500 animate-pulse' : isConnecting ? 'bg-amber-400 animate-pulse' : 'bg-slate-300'}`}
-            aria-hidden="true"
-          />
-          <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-            {isActive ? t.hero.liveCall : isConnecting ? t.hero.connecting : t.hero.demoLabel}
-          </span>
-        </div>
-        {isActive && <span className="rounded-md border border-emerald-100 bg-emerald-50 px-2 py-0.5 font-mono text-xs text-emerald-700">LIVE</span>}
+    <div id="demo" className="j-demo" lang={ko ? 'ko' : 'en'}>
+      <VoiceOrb speaking={active && agentTalking} connecting={connecting}/>
+      <div className="j-dock">
+        {!busy && <label className="j-picker">
+          <Globe2 aria-hidden="true" size={16}/>
+          <select value={selectedAgent} aria-label={t.hero.selectAgent} onChange={e => setSelectedAgent(e.target.value)}>
+            {AGENTS.map(agent => <option key={agent.id} value={agent.id}>{agent.label}</option>)}
+          </select>
+          <ChevronDown aria-hidden="true" size={14}/>
+        </label>}
+        {busy ? <button type="button" className="j-call j-stop" onClick={endCall}>
+          <PhoneOff aria-hidden="true" size={18}/>{connecting ? t.hero.cancel : t.hero.endCall}
+        </button> : paused ?
+          <a className="j-call" href="#sample" onClick={() => onSample(ko ? 'ko' : 'en')}>
+            <MessagesSquare aria-hidden="true" size={18}/>{ko ? '통화 예시 보기' : 'See a sample call'}
+          </a> :
+          <button type="button" className="j-call" onMouseEnter={preloadRetellSdk} onFocus={preloadRetellSdk} onClick={() => onStart('talk')} aria-describedby="j-disclosure">
+            <Mic aria-hidden="true" size={18}/>{ko ? '음성 데모 시작' : 'Try voice demo'}
+          </button>}
       </div>
-
-      {canStart && <p className="mb-4 text-sm text-slate-600" lang={selectedAgent === AGENTS[1]?.id ? "ko" : "en"}>{selectedAgent === AGENTS[1]?.id ? '녹음될 수 있는 AI 데모입니다. 실제 개인 정보나 의료 정보는 말씀하지 마세요.' : 'AI demo calls may be recorded. Please use fictional details and leave out medical information.'}</p>}
-      {canStart && AGENTS.length > 1 && (
-        <div className="mb-6">
-          <p className="mb-2 text-xs font-semibold text-slate-500">{t.hero.selectAgent}</p>
-          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={t.hero.selectAgent}>
-            {AGENTS.map((agent,index) => (
-              <button
-                key={agent.id}
-                type="button"
-                role="radio"
-                aria-checked={selectedAgent === agent.id}
-                tabIndex={selectedAgent === agent.id ? 0 : -1}
-                onKeyDown={e=>{
-                  if(!['ArrowRight','ArrowDown','ArrowLeft','ArrowUp'].includes(e.key))return;
-                  e.preventDefault();
-                  const delta=['ArrowRight','ArrowDown'].includes(e.key)?1:-1;
-                  const next=(index+delta+AGENTS.length)%AGENTS.length;
-                  setSelectedAgent(AGENTS[next].id);
-                  e.currentTarget.parentElement.children[next].focus();
-                }}
-                onClick={() => setSelectedAgent(agent.id)}
-                className={`rounded-xl border px-4 py-2.5 text-sm font-semibold transition-colors ${
-                  selectedAgent === agent.id
-                    ? 'border-slate-900 bg-slate-900 text-white'
-                    : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900'
-                }`}
-              >
-                {agent.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <div className="rounded-2xl border border-slate-100 bg-slate-50 p-4">
-        <AudioWave active={isActive} speaking={agentTalking} />
-        <p className="mt-2 text-center text-sm font-medium text-slate-500" aria-live="polite">
-          {isActive && (agentTalking ? t.hero.agentSpeaking : t.hero.listening)}
-          {isConnecting && t.hero.connecting}
-          {isEnded && t.hero.callEnded}
-          {isError && <span className="text-red-600">{isLimited?t.hero.demoLimit:isBlocked?t.hero.micRequired:t.hero.errorOccurred}</span>}
-          {isPaused && <span lang={ko ? 'ko' : 'en'}>{ko ? '실시간 통화 체험이 잠시 중단되었습니다.' : 'Live demo calls are temporarily paused.'}</span>}
-          {(isPaused || isError) && <a className="mt-2 block font-semibold text-blue-700 underline" lang={ko ? 'ko' : 'en'} href={ko ? '/industries?lang=ko' : '/industries?lang=en'}>
-            {ko ? '무료 업종별 통화 예시 보기' : 'Explore free sample calls by industry'}
-          </a>}
-          {callStatus === 'idle' && t.hero.tapToTry}
-        </p>
-      </div>
-
-      {lines.length > 0 && (
-        <div className="mt-4">
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">{t.hero.transcriptLabel}</p>
-          <div ref={scrollRef} className="max-h-40 space-y-2 overflow-y-auto break-words text-sm">
-            {lines.map((l, i) => (
-              <p key={i} className={l.role === 'agent' ? 'text-slate-700' : 'text-blue-700'}>
-                <span className="font-semibold">{l.role === 'agent' ? 'AI' : t.hero.youLabel}:</span> {l.content}
-              </p>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <div className="mt-6">
-        {canStart ? (
-          <button
-            type="button"
-            onClick={() => startCall(selectedAgent)}
-            onMouseEnter={preloadRetellSdk}
-            onFocus={preloadRetellSdk}
-            disabled={!selectedAgent}
-            className="flex w-full items-center justify-center gap-2 rounded-full bg-blue-600 px-6 py-3.5 font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <Mic size={18} aria-hidden="true" />
-            {isEnded || isError || isPaused ? t.hero.tryAgain : t.hero.startCall}
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={endCall}
-            className="flex w-full items-center justify-center gap-2 rounded-full bg-red-500 px-6 py-3.5 font-semibold text-white shadow-sm transition-colors hover:bg-red-600"
-          >
-            <PhoneOff size={18} aria-hidden="true" />
-            {isConnecting ? t.hero.cancel : t.hero.endCall}
-          </button>
-        )}
-        <p className="mt-3 text-center text-xs text-slate-400">{t.hero.demoNote}</p>
+      {!busy && !paused && <button className="j-listen" type="button" onClick={() => onStart('listen')}>
+        <Volume2 size={16} aria-hidden="true"/>
+        {ko ? '마이크 없이 인사말 듣기' : 'Hear the greeting without a mic'}
+      </button>}
+      <div className="j-demo-note" role="status">
+        {!busy && call.greetingResult && <p className="mb-1 font-semibold">
+          {call.greetingResult === 'heard' ? (ko ? '인사말 재생이 끝났어요.' : 'Greeting received. Demo ended.') :
+            (ko ? '음성이 감지되지 않았어요.' : 'The demo ended without detectable audio.')}
+        </p>}
+        <span id="j-disclosure">{message}</span>{' '}
+        {active && audioBlocked && <button type="button" onClick={resumeAudio} className="j-retry">
+          <Volume2 className="inline" size={15} aria-hidden="true"/> {ko ? '소리 켜기' : 'Enable audio'}
+        </button>}
+        {!busy && paused && availability !== 'checking' &&
+          <button className="j-retry" type="button" onClick={retry}>{ko ? '다시 확인' : 'Check again'}</button>}
+        {!busy && !paused && ['error','blocked'].includes(callStatus) &&
+          <p className="mt-2 font-medium text-rose-800">{callStatus === 'blocked' ? t.hero.micRequired : t.hero.errorOccurred}{' '}
+            <a className="underline" href="#sample" onClick={() => onSample(ko ? 'ko' : 'en')}>{ko ? '통화 예시 보기' : 'Read a sample'}</a>
+          </p>}
       </div>
     </div>
   );
-};
-
-export default LiveCallCard;
+}

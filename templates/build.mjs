@@ -102,16 +102,18 @@ function settings(pack,b,agentId,env) {
     'No settings were applied. Verify ownership in the current deployment before enabling any routing.',
     'A review notice is never permission to call. Check the latest consent and confirmed number.', '',
   ];
-  if (!agentId) return [...note,'Import the approved agent as an unpublished draft, then rerun with --agent and its assigned ID.',''].join('\n');
+  if (!agentId) return {markdown:[...note,'Import the approved agent as an unpublished draft, then rerun with --agent and its assigned ID.',''].join('\n')};
   if (Object.hasOwn(routes,agentId)) {
     const route = routes[agentId];
     need(same && route?.business===b.name && Array.isArray(route.email_to) && route.email_to.length===1 &&
       route.email_to[0]===b.alertEmail && !route.sms_to && !route.slack_webhook_url,
       'The agent already has a different or unverified staff route. Review the assignment.');
   }
-  return [...note,'## PORTAL_CLIENTS entry','~~~json',json(dashboard).trimEnd(),'~~~','',
-    '## ALERT_ROUTES entry','~~~json',json({[agentId]:{business:b.name,email_to:[b.alertEmail]}}).trimEnd(),'~~~','',
+  const route={business:b.name,email_to:[b.alertEmail]};
+  const markdown=[...note,'## PORTAL_CLIENTS entry','~~~json',json(dashboard).trimEnd(),'~~~','',
+    '## ALERT_ROUTES entry','~~~json',json({[agentId]:route}).trimEnd(),'~~~','',
     'Review both entries with docs/client-isolation.md. Preserve other clients in both lists.',''].join('\n');
+  return {markdown,dashboard,route};
 }
 
 // Validate the entire batch in memory before creating output.
@@ -133,12 +135,21 @@ async function plan(base,target,web,agentId,env) {
   need(!errors.length && !/undefined|\[object Object\]/.test(json(agent)),'Agent validation failed. Review the required facts and flow.');
   if (!real) need(!agent.post_session_tools?.length && !agent.webhook_url &&
     !agent.conversationFlow.nodes.some(n=>['sms','transfer_call'].includes(n.type)), 'Demo contains a live route.');
+  const config=real ? settings(pack,b,agentId,env) : null;
   const files = {
     'agent.json':json(agent), 'tests.json':json(buildTests(pack,b)),
     'rulebook.md':agent.conversationFlow.global_prompt+'\n', 'intake.md':intake(pack),
-    ...(real ? {'settings.md':settings(pack,b,agentId,env)} : {'starter.json':json(starter(pack))}),
+    ...(real ? {'settings.md':config.markdown} : {'starter.json':json(starter(pack))}),
   };
-  return {folder,files,cost:costPerMinute(agent),real};
+  return {folder,files,cost:costPerMinute(agent),real,config};
+}
+
+// Share the exact intake, flow and routing checks with the offline connector.
+export async function planConnection(target,agentId,{base=root,env=process.env}={}) {
+  need(target?.endsWith('.json') && agentId && !/^agent_pending_import$/i.test(agentId),
+    'Provide one private business file and the assigned Retell agent ID.');
+  const {config}=await plan(base,target,false,agentId,env);
+  return {dashboard:config.dashboard,route:config.route};
 }
 
 function writeLocal(base,plans) {
